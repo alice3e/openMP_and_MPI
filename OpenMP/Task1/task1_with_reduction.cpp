@@ -1,11 +1,17 @@
 // OpenMP/Task1/task1_with_reduction.cpp
+// export LDFLAGS="-L$(brew --prefix libomp)/lib"
+// export CPPFLAGS="-I$(brew --prefix libomp)/include"
+// clang++ -std=c++17 -O3 -Wall $CPPFLAGS -Xpreprocessor -fopenmp task1_with_reduction.cpp -o bin/task1_with_reduction_clang $LDFLAGS -lomp
+
+// для запуска
+// ./bin/task1_with_reduction_clang ./data/vector_1e5.txt
 
 #include <iostream>
 #include <vector>
 #include <string>
 #include <fstream>
 #include <limits>
-#include <algorithm>
+#include <iomanip>
 #include <omp.h>
 
 void print_usage() {
@@ -13,12 +19,13 @@ void print_usage() {
 }
 
 int main(int argc, char* argv[]) {
+   
+    // Этап 1: Чтение данных (время не измеряется)
 
     if (argc != 2) {
         print_usage();
         return 1;
     }
-
     std::string filename = argv[1];
 
     std::ifstream input_file(filename);
@@ -39,15 +46,24 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    double global_min = std::numeric_limits<double>::max();
+    // Этап 2: Вычисления
+    double result = std::numeric_limits<double>::max();
+    double start_time = omp_get_wtime();
 
-    #pragma omp parallel for reduction(min:global_min)
+    #pragma omp parallel for reduction(min:result)
     for (size_t i = 0; i < vec.size(); i++) {
-        if (vec[i] < global_min) {
-            global_min = vec[i];
+        if (vec[i] < result) {
+            result = vec[i];
         }
     }
 
-    std::cout << global_min << std::endl;
+    double end_time = omp_get_wtime();
+    double elapsed_time_sec = end_time - start_time;
+
+    std::cout << std::fixed
+            << std::setprecision(std::numeric_limits<double>::max_digits10)
+            << result << " " << elapsed_time_sec 
+            << std::endl;
+
     return 0;
 }

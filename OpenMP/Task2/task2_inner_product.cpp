@@ -11,6 +11,7 @@
 #include <string>
 #include <fstream>
 #include <sstream> // Для std::stringstream
+#include <iomanip>
 #include <limits>
 #include <omp.h>
 
