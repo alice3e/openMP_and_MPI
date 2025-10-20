@@ -3,14 +3,12 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 import argparse
 import sys
+from pathlib import Path
 
-# python plot_results.py results.csv -o task2_inner_product.png
-def plot_performance_from_csv(csv_path: str, output_path: str):
+def create_and_save_plots(csv_path: str, output_dir: str):
     """
-    Читает CSV файл с результатами бенчмарков и строит график
-    зависимости времени выполнения от количества потоков.
-    
-    Каждый уникальный 'file_name' будет представлен отдельной линией на графике.
+    Основная функция, которая читает CSV, подготавливает данные и
+    запускает построение графиков для каждой уникальной задачи.
     """
     # --- 1. Чтение и подготовка данных ---
     try:
@@ -19,70 +17,118 @@ def plot_performance_from_csv(csv_path: str, output_path: str):
         print(f"Ошибка: Файл не найден по пути '{csv_path}'", file=sys.stderr)
         sys.exit(1)
 
-    # Проверка наличия необходимых колонок
-    required_columns = ['file_name', 'num_threads', 'time_sec']
+    required_columns = ['file_name', 'num_threads', 'time_sec', 'binary_name']
     if not all(col in df.columns for col in required_columns):
         print(f"Ошибка: CSV файл должен содержать колонки: {required_columns}", file=sys.stderr)
         sys.exit(1)
-        
-    # Сортировка данных для корректного отображения линий на графике
-    df = df.sort_values(by=['file_name', 'num_threads'])
-    
-    # --- 2. Создание графика ---
-    
-    # Задаем стиль и размер графика для лучшей читаемости
-    sns.set_theme(style="whitegrid")
-    plt.figure(figsize=(12, 7))
 
-    # Используем seaborn.lineplot для автоматического построения нескольких линий
-    # `hue` - параметр, который отвечает за группировку и раскраску линий
-    # `style` - добавляет разные стили линий (пунктир и т.д.) для лучшей читаемости в ч/б
-    # `marker` - добавляет точки на каждую измеренную координату
-    plot = sns.lineplot(
-        data=df,
-        x='num_threads',
-        y='time_sec',
-        hue='file_name',
-        style='file_name',
-        marker='o',
-        markersize=8
+    # --- 2. Агрегация данных ---
+    agg_df = df.groupby(['binary_name', 'file_name', 'num_threads'])['time_sec'].agg(
+        median_time='median',
+        min_time='min',
+        max_time='max'
+    ).reset_index()
+    
+    agg_df['err_min'] = agg_df['median_time'] - agg_df['min_time']
+    agg_df['err_max'] = agg_df['max_time'] - agg_df['median_time']
+
+    # --- 3. Вычисление ускорения (Speedup) ---
+    t1_times = agg_df[agg_df['num_threads'] == 1][['binary_name', 'file_name', 'median_time']]
+    t1_times = t1_times.rename(columns={'median_time': 't1_median_time'})
+    
+    agg_df = pd.merge(agg_df, t1_times, on=['binary_name', 'file_name'], how='left')
+    
+    # Защита от деления на ноль, если T1 вдруг оказался равен 0
+    agg_df['speedup'] = agg_df.apply(
+        lambda row: row['t1_median_time'] / row['median_time'] if row['median_time'] > 0 else 0,
+        axis=1
     )
 
-    # --- 3. Настройка внешнего вида графика ---
+    # --- 4. Построение коллажа графиков для каждой задачи ---
     
-    # Заголовок (можно извлечь имя бинарника, если оно одно для всех тестов)
-    binary_name = df['binary_name'].iloc[0] if 'binary_name' in df.columns else "Performance"
-    plt.title(f'Зависимость времени выполнения от числа потоков ({binary_name})', fontsize=16)
+    # Уникальные комбинации (бинарник, файл)
+    tasks = agg_df[['binary_name', 'file_name']].drop_duplicates().to_records(index=False)
     
-    plt.xlabel('Количество потоков (num_threads)', fontsize=12)
-    plt.ylabel('Время выполнения (секунды)', fontsize=12)
-    
-    # Устанавливаем метки на оси X, чтобы они точно соответствовали нашим данным
-    # Это предотвращает появление "дробных" потоков типа 2.5 на оси
-    unique_threads = sorted(df['num_threads'].unique())
-    plt.xticks(unique_threads)
-    
-    plt.legend(title='Размер задачи (file_name)')
-    plt.grid(True, which='both', linestyle='--', linewidth=0.5)
-    
-    # Автоматическое выравнивание элементов
-    plt.tight_layout()
+    for binary_name, file_name in tasks:
+        # Выбираем данные для конкретной задачи
+        task_df = agg_df[(agg_df['binary_name'] == binary_name) & (agg_df['file_name'] == file_name)]
+        
+        # Создаем коллаж из двух графиков (2 строки, 1 колонка)
+        fig, axes = plt.subplots(2, 1, figsize=(10, 12))
+        sns.set_theme(style="whitegrid")
+        
+        # Общий заголовок для всего файла
+        fig.suptitle(f'Анализ производительности для задачи\n{binary_name} | {file_name}', fontsize=16)
 
-    # --- 4. Сохранение и отображение ---
-    try:
+        # Построение каждого графика на своем "холсте" (axes)
+        plot_runtime_subplot(axes[0], task_df)
+        plot_speedup_subplot(axes[1], task_df)
+
+        # Улучшение расположения элементов
+        plt.tight_layout(rect=[0, 0.03, 1, 0.96]) # Оставляем место для suptitle
+
+        # Сохранение файла
+        output_filename = f"{binary_name}_{file_name.replace('.txt', '')}.png"
+        output_path = Path(output_dir) / output_filename
         plt.savefig(output_path, dpi=300)
-        print(f"График успешно сохранен в: {output_path}")
-    except Exception as e:
-        print(f"Ошибка при сохранении графика: {e}", file=sys.stderr)
-        sys.exit(1)
+        print(f"График сохранен в: {output_path}")
+        plt.close(fig) # Закрываем фигуру, чтобы освободить память
 
-    # Показываем график в интерактивном окне
-    plt.show()
+
+def plot_runtime_subplot(ax, df: pd.DataFrame):
+    """Рисует график времени выполнения на переданном холсте (ax)."""
+    
+    ax.errorbar(
+        x=df['num_threads'],
+        y=df['median_time'],
+        yerr=[df['err_min'], df['err_max']],
+        fmt='-o',
+        markersize=7,
+        capsize=5,
+        color='darkcyan'
+    )
+    
+    ax.set_title('Зависимость времени выполнения от числа потоков', fontsize=12)
+    ax.set_xlabel('Количество потоков')
+    ax.set_ylabel('Медианное время (секунды)')
+    
+    unique_threads = sorted(df['num_threads'].unique())
+    ax.set_xticks(unique_threads)
+    ax.grid(True, which='both', linestyle='--', linewidth=0.5)
+    
+    # Логарифмическая шкала может быть полезна, если значения сильно разнятся
+    if df['median_time'].max() / df['median_time'].min() > 50:
+        ax.set_yscale('log')
+
+
+def plot_speedup_subplot(ax, df: pd.DataFrame):
+    """Рисует график ускорения на переданном холсте (ax)."""
+    
+    ax.plot(
+        df['num_threads'],
+        df['speedup'],
+        '-o',
+        markersize=7,
+        label='Реальное ускорение',
+        color='indigo'
+    )
+    
+    # Горизонтальная линия на y=1 (нет ускорения/замедления)
+    ax.axhline(y=1, color='grey', linestyle=':', label='Точка безубыточности')
+    
+    ax.set_title('Зависимость ускорения от числа потоков', fontsize=12)
+    ax.set_xlabel('Количество потоков')
+    ax.set_ylabel('Ускорение (Speedup = T1 / Tp)')
+    
+    unique_threads = sorted(df['num_threads'].unique())
+    ax.set_xticks(unique_threads)
+    ax.grid(True, which='both', linestyle='--', linewidth=0.5)
+    ax.legend()
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="Скрипт для построения графиков производительности из CSV файла."
+        description="Скрипт для построения коллажей графиков производительности из CSV файла."
     )
     parser.add_argument(
         "csv_path",
@@ -90,11 +136,13 @@ if __name__ == "__main__":
         help="Путь к входному CSV файлу с результатами тестов."
     )
     parser.add_argument(
-        "-o", "--output",
+        "-o", "--output-dir",
         type=str,
-        default="performance_graph.png",
-        help="Путь для сохранения итогового изображения графика (по умолчанию: performance_graph.png)."
+        default=".",
+        help="Директория для сохранения графиков (по умолчанию: текущая директория)."
     )
     args = parser.parse_args()
     
-    plot_performance_from_csv(args.csv_path, args.output)
+    Path(args.output_dir).mkdir(parents=True, exist_ok=True)
+    
+    create_and_save_plots(args.csv_path, args.output_dir)

@@ -143,8 +143,3 @@ head -n 1 "$TMP_RESULTS_FILE"
 # -k5,5n - затем по 5-му полю (время) численно (-n)
 tail -n +2 "$TMP_RESULTS_FILE" | sort -t',' -k1,1 -k2,2 -k3,3n -k5,5n
 
-ELECTROLUX EEA23210 42000 руб
-ELECTROLUX EEA23200 42000 руб
-ELECTROLUX KEAD2100 37500 руб
-ELECTROLUX EEA71210 38000 руб
-ELECTROLUX EEA12100L 38000 руб
