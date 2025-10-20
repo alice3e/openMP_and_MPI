@@ -49,9 +49,6 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    // ======================================================================
-    // ИСПРАВЛЕНИЕ 1: Добавлен недостающий блок для чтения второго вектора
-    // ======================================================================
     if (!std::getline(input_file, line2) || !read_vector_from_line(line2, vec2)) {
         std::cerr << "Error: Failed to read or parse the second vector." << std::endl;
         return 1;
@@ -59,9 +56,6 @@ int main(int argc, char* argv[]) {
     
     input_file.close();
 
-    // ======================================================================
-    // ИСПРАВЛЕНИЕ 2: Возвращена критически важная проверка размеров векторов
-    // ======================================================================
     if (vec1.empty()) {
         std::cerr << "Error: Vectors cannot be empty." << std::endl;
         return 1;
@@ -72,7 +66,6 @@ int main(int argc, char* argv[]) {
                   << "vec2 has " << vec2.size() << " elements." << std::endl;
         return 1;
     }
-
 
     double result = 0.0;
     

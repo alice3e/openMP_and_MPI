@@ -23,72 +23,71 @@ def create_and_save_plots(csv_path: str, output_dir: str):
         sys.exit(1)
 
     # --- 2. Агрегация данных ---
+    # Группируем и вычисляем медиану (для линии), Q1 и Q3 ( для "усов" error bar)
     agg_df = df.groupby(['binary_name', 'file_name', 'num_threads'])['time_sec'].agg(
         median_time='median',
-        min_time='min',
-        max_time='max'
+        q1_time=lambda x: x.quantile(0.25),
+        q3_time=lambda x: x.quantile(0.75)
     ).reset_index()
     
-    agg_df['err_min'] = agg_df['median_time'] - agg_df['min_time']
-    agg_df['err_max'] = agg_df['max_time'] - agg_df['median_time']
+    # Вычисляем асимметричные погрешности для errorbar:
+    # нижний "ус" = медиана - Q1
+    # верхний "ус" = Q3 - медиана
+    agg_df['err_lower'] = agg_df['median_time'] - agg_df['q1_time']
+    agg_df['err_upper'] = agg_df['q3_time'] - agg_df['median_time']
 
     # --- 3. Вычисление ускорения (Speedup) ---
     t1_times = agg_df[agg_df['num_threads'] == 1][['binary_name', 'file_name', 'median_time']]
     t1_times = t1_times.rename(columns={'median_time': 't1_median_time'})
     
     agg_df = pd.merge(agg_df, t1_times, on=['binary_name', 'file_name'], how='left')
-    
-    # Защита от деления на ноль, если T1 вдруг оказался равен 0
     agg_df['speedup'] = agg_df.apply(
         lambda row: row['t1_median_time'] / row['median_time'] if row['median_time'] > 0 else 0,
         axis=1
     )
 
     # --- 4. Построение коллажа графиков для каждой задачи ---
-    
-    # Уникальные комбинации (бинарник, файл)
     tasks = agg_df[['binary_name', 'file_name']].drop_duplicates().to_records(index=False)
     
     for binary_name, file_name in tasks:
-        # Выбираем данные для конкретной задачи
         task_df = agg_df[(agg_df['binary_name'] == binary_name) & (agg_df['file_name'] == file_name)]
         
-        # Создаем коллаж из двух графиков (2 строки, 1 колонка)
         fig, axes = plt.subplots(2, 1, figsize=(10, 12))
         sns.set_theme(style="whitegrid")
         
-        # Общий заголовок для всего файла
         fig.suptitle(f'Анализ производительности для задачи\n{binary_name} | {file_name}', fontsize=16)
 
-        # Построение каждого графика на своем "холсте" (axes)
-        plot_runtime_subplot(axes[0], task_df)
+        # Передаем агрегированные данные в обе функции
+        plot_runtime_subplot_with_iqr(axes[0], task_df)
         plot_speedup_subplot(axes[1], task_df)
 
-        # Улучшение расположения элементов
-        plt.tight_layout(rect=[0, 0.03, 1, 0.96]) # Оставляем место для suptitle
+        plt.tight_layout(rect=[0, 0.03, 1, 0.96])
 
-        # Сохранение файла
         output_filename = f"{binary_name}_{file_name.replace('.txt', '')}.png"
         output_path = Path(output_dir) / output_filename
         plt.savefig(output_path, dpi=300)
         print(f"График сохранен в: {output_path}")
-        plt.close(fig) # Закрываем фигуру, чтобы освободить память
+        plt.close(fig)
 
 
-def plot_runtime_subplot(ax, df: pd.DataFrame):
-    """Рисует график времени выполнения на переданном холсте (ax)."""
+def plot_runtime_subplot_with_iqr(ax, df: pd.DataFrame):
+    """
+    Рисует график времени выполнения на переданном холсте (ax).
+    Точки - медианные значения. Вертикальные линии показывают
+    межквартильный размах (IQR) от Q1 до Q3.
+    """
     
     ax.errorbar(
         x=df['num_threads'],
         y=df['median_time'],
-        yerr=[df['err_min'], df['err_max']],
+        yerr=[df['err_lower'], df['err_upper']], # Используем вычисленные погрешности Q1/Q3
         fmt='-o',
         markersize=7,
         capsize=5,
         color='darkcyan'
     )
     
-    ax.set_title('Зависимость времени выполнения от числа потоков', fontsize=12)
+    ax.set_title('Зависимость времени выполнения от числа потоков (Медиана и IQR)', fontsize=12)
     ax.set_xlabel('Количество потоков')
     ax.set_ylabel('Медианное время (секунды)')
     
@@ -96,8 +95,8 @@ def plot_runtime_subplot(ax, df: pd.DataFrame):
     ax.set_xticks(unique_threads)
     ax.grid(True, which='both', linestyle='--', linewidth=0.5)
     
-    # Логарифмическая шкала может быть полезна, если значения сильно разнятся
-    if df['median_time'].max() / df['median_time'].min() > 50:
+    # Используем Q1/Q3 для решения о логарифмической шкале, это более стабильно
+    if df['q3_time'].max() / df['q1_time'].min() > 50:
         ax.set_yscale('log')
 
 
@@ -109,11 +108,10 @@ def plot_speedup_subplot(ax, df: pd.DataFrame):
         df['speedup'],
         '-o',
         markersize=7,
-        label='Реальное ускорение',
+        label='Реальное ускорение (по медиане)',
         color='indigo'
     )
     
-    # Горизонтальная линия на y=1 (нет ускорения/замедления)
     ax.axhline(y=1, color='grey', linestyle=':', label='Точка безубыточности')
     
     ax.set_title('Зависимость ускорения от числа потоков', fontsize=12)
@@ -131,14 +129,10 @@ if __name__ == "__main__":
         description="Скрипт для построения коллажей графиков производительности из CSV файла."
     )
     parser.add_argument(
-        "csv_path",
-        type=str,
-        help="Путь к входному CSV файлу с результатами тестов."
+        "csv_path", type=str, help="Путь к входному CSV файлу с результатами тестов."
     )
     parser.add_argument(
-        "-o", "--output-dir",
-        type=str,
-        default=".",
+        "-o", "--output-dir", type=str, default=".",
         help="Директория для сохранения графиков (по умолчанию: текущая директория)."
     )
     args = parser.parse_args()
