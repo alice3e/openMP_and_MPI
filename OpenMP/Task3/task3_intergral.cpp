@@ -9,7 +9,7 @@
 #include <iostream>
 #include <string>
 #include <fstream>
-#include <cmath> // Для sin, log, sqrt, fabs
+#include <cmath>
 #include <iomanip>
 #include <limits>
 #include <omp.h>
