@@ -1,5 +1,0 @@
----
-triple:          'arm64-apple-darwin'
-binary-path:     'bin/task2_inner_product_clang'
-relocations:     []
-...
