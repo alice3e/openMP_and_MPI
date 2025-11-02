@@ -5,14 +5,14 @@
 ```bash
 # На вашем компьютере
 cd MPI
-scp -r Task1 alice3e@ant.apmath.spbu.ru:~/
+scp -i ~/.ssh/pmpu-claster-key -r Task1 alice3e@ant.apmath.spbu.ru:~/
 ```
 
 ## Шаг 2: Запуск на кластере
 
 ```bash
 # Подключаемся к кластеру
-ssh alice3e@ant.apmath.spbu.ru
+scp -i ~/.ssh/pmpu-claster-key alice3e@ant.apmath.spbu.ru
 
 # Переходим в директорию проекта
 cd ~/Task1
@@ -35,7 +35,7 @@ cat docs/results.csv
 cd MPI/Task1
 
 # Копируем результаты с кластера
-scp alice3e@ant.apmath.spbu.ru:~/Task1/docs/results.csv ./docs/
+scp -i ~/.ssh/pmpu-claster-key alice3e@ant.apmath.spbu.ru:~/Task1/docs/results.csv ./docs/
 
 # Создаем графики
 cd docs

@@ -27,7 +27,7 @@
 #SBATCH --nodes=8                    # Количество узлов
 #SBATCH --ntasks=128                 # Максимальное количество задач (процессов)
 #SBATCH --cpus-per-task=1            # Количество CPU на задачу
-#SBATCH --mem-per-cpu=4G             # Память на CPU
+#SBATCH --mem-per-cpu=2G             # Память на CPU
 
 # Вывод информации о задаче
 echo "=========================================="
@@ -63,26 +63,32 @@ mkdir -p data
 # 10^5 элементов (~800 KB)
 if [ ! -f data/vector_1e5.txt ]; then
     echo "  Generating vector_1e5.txt (100,000 elements)..."
-    python data/generate_data.py 100000 data/vector_1e5.txt
+    data/generate_data.sh 100000 data/vector_1e5.txt
 fi
 
 # 10^6 элементов (~8 MB)
 if [ ! -f data/vector_1e6.txt ]; then
     echo "  Generating vector_1e6.txt (1,000,000 elements)..."
-    python data/generate_data.py 1000000 data/vector_1e6.txt
+    data/generate_data.sh 1000000 data/vector_1e6.txt
 fi
 
 # 10^7 элементов (~80 MB)
-# if [ ! -f data/vector_1e7.txt ]; then
-#     echo "  Generating vector_1e7.txt (10,000,000 elements)..."
-#     python data/generate_data.py 10000000 data/vector_1e7.txt
-# fi
+if [ ! -f data/vector_1e7.txt ]; then
+    echo "  Generating vector_1e7.txt (10,000,000 elements)..."
+    data/generate_data.sh 10000000 data/vector_1e7.txt
+fi
 
 # 10^8 элементов (~800 MB)
-# if [ ! -f data/vector_1e8.txt ]; then
-#     echo "  Generating vector_1e8.txt (100,000,000 elements)..."
-#     python data/generate_data.py 100000000 data/vector_1e8.txt
-# fi
+if [ ! -f data/vector_1e8.txt ]; then
+    echo "  Generating vector_1e8.txt (100,000,000 elements)..."
+    data/generate_data.sh 100000000 data/vector_1e8.txt
+fi
+
+# 5*10^8 элементов
+if [ ! -f data/vector_1e8_x5.txt ]; then
+    echo "  Generating vector_1e8_x5.txt (500,000,000 elements)..."
+    data/generate_data.sh 500000000 data/vector_1e8_x5.txt
+fi
 
 echo "Test data generation completed."
 echo ""
@@ -160,4 +166,4 @@ echo "   scp $(whoami)@ant.apmath.spbu.ru:~/Task1/docs/results.csv ./docs/"
 echo ""
 echo "2. Generate plots locally:"
 echo "   cd docs"
-echo "   python plot_results.py results.csv -o graphs/"
+echo "   python plot_results results.csv -o graphs/"

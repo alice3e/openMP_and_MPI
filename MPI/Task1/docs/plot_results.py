@@ -79,7 +79,7 @@ def plot_runtime_subplot(ax, df: pd.DataFrame):
     """Рисует график времени выполнения на переданном холсте (ax)."""
     
     ax.errorbar(
-        x=df['num_threads'],
+        x=df['num_processes'],
         y=df['median_time'],
         yerr=[df['err_min'], df['err_max']],
         fmt='-o',
