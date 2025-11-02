@@ -1,0 +1,3 @@
+binary_name,file_name,num_threads,run_id,time_sec,result_value
+task1_min_vector,vector_1e5.txt,1,4,0.00003695487976074,-9999.92026736201660242
+task1_min_vector,vector_1e5.txt,1,7,0.00003695487976074,-9999.92026736201660242
