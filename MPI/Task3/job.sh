@@ -20,7 +20,7 @@
 #   cat docs/results.csv             # Посмотреть результаты
 # ==============================================================================
 
-#SBATCH --job-name=mpi_task2         # Имя задачи
+#SBATCH --job-name=mpi_task3         # Имя задачи
 #SBATCH --output=slurm-%j.out        # Файл для stdout (%j = job ID)
 #SBATCH --error=slurm-%j.err         # Файл для stderr
 #SBATCH --time=06:00:00              # Максимальное время выполнения
@@ -53,44 +53,70 @@ echo "Loaded modules:"
 module list
 echo ""
 
-# --- 2. Генерация тестовых данных ---
-echo ">>> Generating test data..."
+# --- 2. Генерация тестовых конфигураций ---
+echo ">>> Generating test configurations..."
 
 # Создаем директорию data, если её нет
 mkdir -p data
 
-# Генерируем пары векторов разных размеров
-# # 10^5 элементов (~5 MB для двух векторов)
-# if [ ! -f data/vectors_1e5.txt ]; then
-#     echo "  Generating vectors_1e5.txt (2 vectors x 100,000 elements)..."
-#     ./data/generate_data.sh 100000 data/vectors_1e5.txt
-# fi
+# Определяем топологии для тестирования
+# Топология 1: процессы на одном узле (0-15)
+TOPO_SAME_NODE="0 1 2 3"
 
-# # 10^6 элементов (~45 MB для двух векторов)
-# if [ ! -f data/vectors_1e6.txt ]; then
-#     echo "  Generating vectors_1e6.txt (2 vectors x 1,000,000 elements)..."
-#     ./data/generate_data.sh 1000000 data/vectors_1e6.txt
-# fi
+# Топология 2: процессы на разных узлах (по 16 процессов на узел)
+TOPO_DIFF_NODES="0 16 32 48"
 
-# # 10^7 элементов (~450 MB для двух векторов)
-# if [ ! -f data/vectors_1e7.txt ]; then
-#     echo "  Generating vectors_1e7.txt (2 vectors x 10,000,000 elements)..."
-#     ./data/generate_data.sh 10000000 data/vectors_1e7.txt
-# fi
+# Топология 3: больше процессов на разных узлах
+TOPO_MANY_NODES="0 16 32 48 64 80 96 112"
 
-# # 10^8 элементов (~4.4 GB для двух векторов)
-# if [ ! -f data/vectors_1e8.txt ]; then
-#     echo "  Generating vectors_1e8.txt (2 vectors x 100,000,000 elements)..."
-#     ./data/generate_data.sh 100000000 data/vectors_1e8.txt
-# fi
+# Количество итераций для разных размеров сообщений
+ITERATIONS_SMALL=10000  # Для маленьких сообщений
+ITERATIONS_MEDIUM=1000  # Для средних сообщений
+ITERATIONS_LARGE=100    # Для больших сообщений
 
-# # 5*10^8 элементов (~9 GB для двух векторов)
-# if [ ! -f data/vectors_1e8_x2.txt ]; then
-#     echo "  Generating vectors_1e8_x2.txt (2 vectors x 200,000,000 elements)..."
-#     ./data/generate_data.sh 200000000 data/vectors_1e8_x2.txt
-# fi
+# Генерируем конфигурации для разных размеров сообщений
 
-echo "Test data generation completed."
+# 1 байт (минимальное сообщение)
+echo "  Generating config for 1 byte message..."
+./data/generate_data.sh 1 "$TOPO_SAME_NODE" $ITERATIONS_SMALL data/config_1b_same_node.txt
+./data/generate_data.sh 1 "$TOPO_DIFF_NODES" $ITERATIONS_SMALL data/config_1b_diff_nodes.txt
+
+# 10 байт
+echo "  Generating config for 10 bytes message..."
+./data/generate_data.sh 10 "$TOPO_SAME_NODE" $ITERATIONS_SMALL data/config_10b_same_node.txt
+./data/generate_data.sh 10 "$TOPO_DIFF_NODES" $ITERATIONS_SMALL data/config_10b_diff_nodes.txt
+
+# 100 байт
+echo "  Generating config for 100 bytes message..."
+./data/generate_data.sh 100 "$TOPO_SAME_NODE" $ITERATIONS_SMALL data/config_100b_same_node.txt
+./data/generate_data.sh 100 "$TOPO_DIFF_NODES" $ITERATIONS_SMALL data/config_100b_diff_nodes.txt
+
+# 1 KB
+echo "  Generating config for 1 KB message..."
+./data/generate_data.sh 1000 "$TOPO_SAME_NODE" $ITERATIONS_MEDIUM data/config_1kb_same_node.txt
+./data/generate_data.sh 1000 "$TOPO_DIFF_NODES" $ITERATIONS_MEDIUM data/config_1kb_diff_nodes.txt
+
+# 10 KB
+echo "  Generating config for 10 KB message..."
+./data/generate_data.sh 10000 "$TOPO_SAME_NODE" $ITERATIONS_MEDIUM data/config_10kb_same_node.txt
+./data/generate_data.sh 10000 "$TOPO_DIFF_NODES" $ITERATIONS_MEDIUM data/config_10kb_diff_nodes.txt
+
+# 100 KB
+echo "  Generating config for 100 KB message..."
+./data/generate_data.sh 100000 "$TOPO_SAME_NODE" $ITERATIONS_MEDIUM data/config_100kb_same_node.txt
+./data/generate_data.sh 100000 "$TOPO_DIFF_NODES" $ITERATIONS_MEDIUM data/config_100kb_diff_nodes.txt
+
+# 1 MB
+echo "  Generating config for 1 MB message..."
+./data/generate_data.sh 1000000 "$TOPO_SAME_NODE" $ITERATIONS_LARGE data/config_1mb_same_node.txt
+./data/generate_data.sh 1000000 "$TOPO_DIFF_NODES" $ITERATIONS_LARGE data/config_1mb_diff_nodes.txt
+
+# 10 MB
+echo "  Generating config for 10 MB message..."
+./data/generate_data.sh 10000000 "$TOPO_SAME_NODE" $ITERATIONS_LARGE data/config_10mb_same_node.txt
+./data/generate_data.sh 10000000 "$TOPO_DIFF_NODES" $ITERATIONS_LARGE data/config_10mb_diff_nodes.txt
+
+echo "Test configuration generation completed."
 echo ""
 
 # --- 3. Компиляция программы ---
@@ -117,9 +143,9 @@ mkdir -p docs
 # Запускаем тесты с 5 повторениями каждого
 # Результаты сохраняются в docs/results.csv
 ./run_tests_mpi.sh \
-    --binary-path ./bin/task2_vector_multiply \
+    --binary-path ./bin/task3_message_passing \
     --data-dir ./data \
-    --num-retries 5 \
+    --num-retries 3 \
     > docs/results.csv
 
 if [ $? -ne 0 ]; then

@@ -1,5 +1,5 @@
 # Makefile для компиляции MPI программы
-# Task 2: Вычисление скалярного произведения двух векторов
+# Task 3: передача сообщений между потоками
 
 # Компилятор MPI (обертка над g++)
 CXX = mpic++
@@ -12,8 +12,8 @@ BIN_DIR = bin
 SRC_DIR = .
 
 # Исходные файлы и бинарники
-TARGET = $(BIN_DIR)/task2_vector_multiply
-SOURCE = $(SRC_DIR)/task2_vector_multiply.cpp
+TARGET = $(BIN_DIR)/task3_message_passing
+SOURCE = $(SRC_DIR)/task3_message_passing.cpp
 
 # Цель по умолчанию
 .PHONY: all
@@ -41,7 +41,7 @@ rebuild: clean all
 # Справка
 .PHONY: help
 help:
-	@echo "Makefile для MPI Task 2"
+	@echo "Makefile для MPI"
 	@echo ""
 	@echo "Доступные команды:"
 	@echo "  make          - Скомпилировать программу"
@@ -50,6 +50,3 @@ help:
 	@echo "  make rebuild  - Пересобрать (clean + all)"
 	@echo "  make help     - Показать эту справку"
 	@echo ""
-	@echo "Пример использования:"
-	@echo "  make"
-	@echo "  mpirun -np 4 ./bin/task2_vector_multiply ./data/vectors_1e5.txt"
