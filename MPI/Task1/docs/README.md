@@ -49,13 +49,11 @@ cd ~/Task1
 #### 2.2 Генерация тестовых данных
 
 ```bash
-module load python
-
-# Генерируем векторы разных размеров
-python data/generate_data.py 100000 data/vector_1e5.txt
-python data/generate_data.py 1000000 data/vector_1e6.txt
-python data/generate_data.py 10000000 data/vector_1e7.txt
-python data/generate_data.py 100000000 data/vector_1e8.txt
+# Генерируем векторы разных размеров (используем bash скрипт)
+./data/generate_data.sh 100000 data/vector_1e5.txt
+./data/generate_data.sh 1000000 data/vector_1e6.txt
+./data/generate_data.sh 10000000 data/vector_1e7.txt
+./data/generate_data.sh 100000000 data/vector_1e8.txt
 ```
 
 #### 2.3 Компиляция программы

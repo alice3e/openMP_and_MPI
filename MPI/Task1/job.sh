@@ -48,7 +48,6 @@ echo ">>> Loading modules..."
 module load openmpi
 module load gcc/9
 module load make
-module load python
 
 echo "Loaded modules:"
 module list

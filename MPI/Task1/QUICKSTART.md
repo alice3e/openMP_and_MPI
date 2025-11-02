@@ -61,6 +61,9 @@ tail -f slurm-*.out
 # Проверить доступные узлы
 sinfo
 
+# Сгенерировать тестовые данные вручную
+./data/generate_data.sh 100000 data/vector_1e5.txt
+
 # Интерактивный запуск для отладки (4 процесса)
 srun -p gnu -n 4 ./bin/task1_min_vector ./data/vector_1e5.txt
 ```
