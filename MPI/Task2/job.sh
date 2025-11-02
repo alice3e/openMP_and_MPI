@@ -78,11 +78,11 @@ if [ ! -f data/vectors_1e7.txt ]; then
     ./data/generate_data.sh 10000000 data/vectors_1e7.txt
 fi
 
-# # 10^8 элементов (~4.4 GB для двух векторов)
-# if [ ! -f data/vectors_1e8.txt ]; then
-#     echo "  Generating vectors_1e8.txt (2 vectors x 100,000,000 elements)..."
-#     ./data/generate_data.sh 100000000 data/vectors_1e8.txt
-# fi
+# 10^8 элементов (~4.4 GB для двух векторов)
+if [ ! -f data/vectors_1e8.txt ]; then
+    echo "  Generating vectors_1e8.txt (2 vectors x 100,000,000 elements)..."
+    ./data/generate_data.sh 100000000 data/vectors_1e8.txt
+fi
 
 # # 5*10^8 элементов (~9 GB для двух векторов)
 # if [ ! -f data/vectors_1e8_x2.txt ]; then

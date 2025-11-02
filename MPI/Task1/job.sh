@@ -78,7 +78,7 @@ if [ ! -f data/vector_1e7.txt ]; then
     data/generate_data.sh 10000000 data/vector_1e7.txt
 fi
 
-# 10^8 элементов (~800 MB)
+# 10^8 элементов (~2000 MB)
 if [ ! -f data/vector_1e8.txt ]; then
     echo "  Generating vector_1e8.txt (100,000,000 elements)..."
     data/generate_data.sh 100000000 data/vector_1e8.txt

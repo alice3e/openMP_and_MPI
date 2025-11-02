@@ -125,23 +125,6 @@ int main(int argc, char* argv[]) {
         return 0;
     }
     
-    // Находим позицию текущего процесса в кольце
-    int my_position = -1;
-    for (size_t i = 0; i < ring_topology.size(); ++i) {
-        if (ring_topology[i] == rank) {
-            my_position = i;
-            break;
-        }
-    }
-    
-    // Определяем следующий процесс в кольце
-    int next_position = (my_position + 1) % ring_topology.size();
-    int next_rank = ring_topology[next_position];
-    
-    // Определяем предыдущий процесс в кольце
-    int prev_position = (my_position - 1 + ring_topology.size()) % ring_topology.size();
-    int prev_rank = ring_topology[prev_position];
-    
     // Создаем буфер для сообщения
     vector<char> buffer(message_size);
     
@@ -158,19 +141,27 @@ int main(int argc, char* argv[]) {
     double start_time = MPI_Wtime();
     
     // Выполняем передачу по кольцу num_iterations раз
-    // Используем MPI_Sendrecv для избежания deadlock
+    // Последовательная передача: в каждый момент только один процесс отправляет
     for (int iter = 0; iter < num_iterations; ++iter) {
-        vector<char> recv_buffer(message_size);
-        
-        // MPI_Sendrecv одновременно отправляет и получает, избегая deadlock
-        MPI_Sendrecv(
-            buffer.data(), message_size, MPI_CHAR, next_rank, 0,
-            recv_buffer.data(), message_size, MPI_CHAR, prev_rank, 0,
-            MPI_COMM_WORLD, MPI_STATUS_IGNORE
-        );
-        
-        // Копируем полученные данные обратно в buffer для следующей итерации
-        buffer = recv_buffer;
+        // Каждый процесс по очереди отправляет сообщение следующему
+        for (int step = 0; step < topology_size; ++step) {
+            int sender_position = step;
+            int sender_rank = ring_topology[sender_position];
+            int receiver_position = (step + 1) % topology_size;
+            int receiver_rank = ring_topology[receiver_position];
+            
+            if (rank == sender_rank) {
+                // Текущий процесс отправляет
+                MPI_Send(buffer.data(), message_size, MPI_CHAR, receiver_rank, 0, MPI_COMM_WORLD);
+            }
+            else if (rank == receiver_rank) {
+                // Текущий процесс получает
+                MPI_Recv(buffer.data(), message_size, MPI_CHAR, sender_rank, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
+            }
+            
+            // Синхронизация после каждого шага
+            MPI_Barrier(MPI_COMM_WORLD);
+        }
     }
     
     double end_time = MPI_Wtime();
