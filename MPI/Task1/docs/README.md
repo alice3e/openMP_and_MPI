@@ -25,7 +25,7 @@ MPI/Task1/
 
 ## Workflow
 
-### 1. Локальная подготовка (на вашем компьютере)
+### 1. Локальная подготовка (на компьютере)
 
 ```bash
 cd MPI/Task1
@@ -34,7 +34,7 @@ cd MPI/Task1
 ls -la
 
 # Копируем проект на кластер (БЕЗ данных и бинарников!)
-scp -r ../Task1 username@cluster.address:~/
+scp -r ../Task1 alice3e@ant.apmath.spbu.ru:~/
 ```
 
 ### 2. Работа на кластере
@@ -42,7 +42,7 @@ scp -r ../Task1 username@cluster.address:~/
 #### 2.1 Подключение к кластеру
 
 ```bash
-ssh username@cluster.address
+ssh alice3e@ant.apmath.spbu.ru
 cd ~/Task1
 ```
 
@@ -86,7 +86,7 @@ cat docs/results.csv
 
 ```bash
 # Копируем результаты с кластера
-scp username@cluster.address:~/Task1/docs/results.csv ./docs/
+scp alice3e@ant.apmath.spbu.ru:~/Task1/docs/results.csv ./docs/
 
 # Создаем графики
 cd docs

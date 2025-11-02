@@ -1,27 +1,25 @@
 #!/bin/bash
 
 # ==============================================================================
-# run_all_tests.sh (v5 - Graceful Interrupt Handling)
-#
-# Скрипт для автоматизированного запуска тестов производительности.
+# run_tests_mpi.sh - Скрипт для автоматизированного запуска MPI тестов
 #
 # Особенности:
-# 1. C++ программа сама измеряет время и выводит результат в формате "result time".
-# 2. Каждый тест запускается несколько раз для получения надежных данных.
-# 3. Итоговые данные на выходе сортируются для удобства анализа.
-# 4. Поддерживает корректное прерывание (Ctrl+C) с сохранением уже
-#    собранных результатов.
+# 1. MPI программа запускается через mpirun с разным количеством процессов
+# 2. Программа сама измеряет время и выводит результат в формате "result time"
+# 3. Каждый тест запускается несколько раз для получения надежных данных
+# 4. Итоговые данные сортируются для удобства анализа
+# 5. Поддерживает корректное прерывание (Ctrl+C) с сохранением результатов
 #
 # Использование:
-# ./run_all_tests.sh --binary-path <path> --data-dir <path> --num-retries <N>
+# ./run_tests_mpi.sh --binary-path <path> --data-dir <path> --num-retries <N>
 #
 # Пример:
-# ./run_all_tests.sh --binary-path ./bin/prog --data-dir ./data --num-retries 5 > results.csv
+# ./run_tests_mpi.sh --binary-path ./bin/task1_min_vector --data-dir ./data --num-retries 5 > docs/results.csv
 # ==============================================================================
 
 # --- Конфигурация Тестов ---
-# Задайте здесь массив с количеством потоков для тестирования
-THREADS=(1 2 4 6 8 10 12 14 ) # 16 24 32
+# Количество MPI процессов для тестирования
+PROCESSES=(1 2 4 8 16 24 32 48 64 96 128)
 
 # --- Функции ---
 
@@ -33,26 +31,20 @@ print_usage() {
     echo "  --num-retries:   Количество запусков каждого теста для усреднения."
 }
 
-# Функция для обработки прерывания (Ctrl+C) и вывода промежуточных результатов
+# Функция для обработки прерывания (Ctrl+C)
 process_and_exit() {
-    # Добавляем пустую строку для чистоты вывода в терминале после ^C
     echo "" >&2
     echo ">>> Interrupted by user (Ctrl+C). Processing collected results... <<<" >&2
-
-    # Проверяем, есть ли во временном файле данные для обработки (больше одной строки заголовка)
+    
     if [ -s "$TMP_RESULTS_FILE" ] && [ $(wc -l < "$TMP_RESULTS_FILE") -gt 1 ]; then
-        # Выполняем ту же логику сортировки и вывода, что и при нормальном завершении
         head -n 1 "$TMP_RESULTS_FILE"
         tail -n +2 "$TMP_RESULTS_FILE" | sort -t',' -k1,1 -k2,2 -k3,3n -k5,5n
     else
         echo ">>> No complete results to process. Exiting. <<<" >&2
     fi
     
-    # Завершаем скрипт. После этого сработает ловушка 'EXIT' для удаления временного файла.
-    # Код 130 - стандартный код возврата для прерывания по Ctrl+C.
     exit 130
 }
-
 
 # --- Парсинг и Валидация Аргументов ---
 BINARY_PATH=""
@@ -80,49 +72,53 @@ if [ ! -f "$BINARY_PATH" ] || [ ! -x "$BINARY_PATH" ] || [ ! -d "$DATA_DIR" ]; t
     exit 1
 fi
 
-
 # --- Инициализация и Установка Ловушек (Traps) ---
 
 # Создаем временный файл для хранения несортированных результатов
 TMP_RESULTS_FILE=$(mktemp)
 
-# Эта ловушка сработает при ЛЮБОМ завершении скрипта (нормальном, по ошибке, по сигналу)
-# и гарантированно удалит временный файл.
+# Удаление временного файла при любом завершении
 trap 'rm -f "$TMP_RESULTS_FILE"' EXIT
 
-# Эта ловушка сработает ТОЛЬКО при получении сигнала INT (Ctrl+C).
-# Она вызовет нашу функцию для обработки результатов перед завершением.
+# Обработка прерывания Ctrl+C
 trap process_and_exit INT
-
 
 # --- Основной Цикл Тестирования ---
 
 # Записываем заголовок во временный файл
-echo "binary_name,file_name,num_threads,run_id,time_sec,result_value" > "$TMP_RESULTS_FILE"
+# Изменено: num_threads -> num_processes для MPI
+echo "binary_name,file_name,num_processes,run_id,time_sec,result_value" > "$TMP_RESULTS_FILE"
 
-# Основной цикл по файлам, потокам и повторениям
+# Основной цикл по файлам, процессам и повторениям
 for input_file in "$DATA_DIR"/*.txt; do
     [ -e "$input_file" ] || continue
-    for t in "${THREADS[@]}"; do
-        echo "Running configuration: $(basename "$BINARY_PATH") | $(basename "$input_file") | ${t} threads (${NUM_RETRIES} retries)..." >&2
+    for np in "${PROCESSES[@]}"; do
+        echo "Running configuration: $(basename "$BINARY_PATH") | $(basename "$input_file") | ${np} processes (${NUM_RETRIES} retries)..." >&2
         
         for r in $(seq 1 "$NUM_RETRIES"); do
-            export OMP_NUM_THREADS=$t
-            
-            raw_output=$("$BINARY_PATH" "$input_file")
+            # Запуск MPI программы
+            # Используем mpirun вместо прямого запуска
+            raw_output=$(mpirun -np $np "$BINARY_PATH" "$input_file" 2>&1)
             exit_code=$?
 
             if [ $exit_code -ne 0 ]; then
                 exec_time="ERROR"
                 result_value="FAILED_EXECUTION"
+                echo "  Warning: Run $r failed with exit code $exit_code" >&2
             else
                 # Парсим вывод "result time"
-                # `read` - это встроенный в bash, более эффективный способ, чем `cut`
                 read -r result_value exec_time <<< "$raw_output"
+                
+                # Проверка на корректность данных
+                if [ -z "$result_value" ] || [ -z "$exec_time" ]; then
+                    exec_time="ERROR"
+                    result_value="INVALID_OUTPUT"
+                    echo "  Warning: Run $r produced invalid output" >&2
+                fi
             fi
             
             # Записываем строку с номером запуска (run_id) во временный файл
-            echo "$(basename "$BINARY_PATH"),$(basename "$input_file"),$t,$r,$exec_time,$result_value" >> "$TMP_RESULTS_FILE"
+            echo "$(basename "$BINARY_PATH"),$(basename "$input_file"),$np,$r,$exec_time,$result_value" >> "$TMP_RESULTS_FILE"
         done
     done
 done
@@ -139,7 +135,6 @@ head -n 1 "$TMP_RESULTS_FILE"
 # sort -t',' - используем запятую как разделитель
 # -k1,1 - сортировать по 1-му полю (имя бинарника)
 # -k2,2 - затем по 2-му полю (имя файла)
-# -k3,3n - затем по 3-му полю (число потоков) численно (-n)
+# -k3,3n - затем по 3-му полю (число процессов) численно (-n)
 # -k5,5n - затем по 5-му полю (время) численно (-n)
 tail -n +2 "$TMP_RESULTS_FILE" | sort -t',' -k1,1 -k2,2 -k3,3n -k5,5n
-

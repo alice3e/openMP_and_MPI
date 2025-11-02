@@ -1,0 +1,164 @@
+#!/bin/bash
+
+# ==============================================================================
+# job.sh - SLURM скрипт для запуска MPI тестов на кластере
+#
+# Этот скрипт:
+# 1. Загружает необходимые модули (OpenMPI, GCC, Python)
+# 2. Генерирует тестовые данные
+# 3. Компилирует MPI программу
+# 4. Запускает все тесты через run_tests_mpi.sh
+# 5. Сохраняет результаты в docs/results.csv
+#
+# Использование:
+#   sbatch job.sh                    # Запуск в разделе по умолчанию
+#   sbatch -p gnu job.sh             # Запуск в разделе gnu
+#
+# Проверка статуса:
+#   squeue -u $USER                  # Проверить очередь
+#   cat slurm-<job_id>.out          # Посмотреть вывод после завершения
+#   cat docs/results.csv             # Посмотреть результаты
+# ==============================================================================
+
+#SBATCH --job-name=mpi_task1         # Имя задачи
+#SBATCH --output=slurm-%j.out        # Файл для stdout (%j = job ID)
+#SBATCH --error=slurm-%j.err         # Файл для stderr
+#SBATCH --time=03:00:00              # Максимальное время выполнения (2 часа)
+#SBATCH --nodes=8                    # Количество узлов
+#SBATCH --ntasks=128                 # Максимальное количество задач (процессов)
+#SBATCH --cpus-per-task=1            # Количество CPU на задачу
+#SBATCH --mem-per-cpu=4G             # Память на CPU
+
+# Вывод информации о задаче
+echo "=========================================="
+echo "SLURM Job Information"
+echo "=========================================="
+echo "Job ID: $SLURM_JOB_ID"
+echo "Job Name: $SLURM_JOB_NAME"
+echo "Node List: $SLURM_JOB_NODELIST"
+echo "Number of Nodes: $SLURM_JOB_NUM_NODES"
+echo "Number of Tasks: $SLURM_NTASKS"
+echo "Working Directory: $(pwd)"
+echo "Start Time: $(date)"
+echo "=========================================="
+echo ""
+
+# --- 1. Загрузка модулей ---
+echo ">>> Loading modules..."
+module load openmpi
+module load gcc/9
+module load make
+module load python
+
+echo "Loaded modules:"
+module list
+echo ""
+
+# --- 2. Генерация тестовых данных ---
+echo ">>> Generating test data..."
+
+# Создаем директорию data, если её нет
+mkdir -p data
+
+# Генерируем векторы разных размеров
+# 10^5 элементов (~800 KB)
+if [ ! -f data/vector_1e5.txt ]; then
+    echo "  Generating vector_1e5.txt (100,000 elements)..."
+    python data/generate_data.py 100000 data/vector_1e5.txt
+fi
+
+# 10^6 элементов (~8 MB)
+if [ ! -f data/vector_1e6.txt ]; then
+    echo "  Generating vector_1e6.txt (1,000,000 elements)..."
+    python data/generate_data.py 1000000 data/vector_1e6.txt
+fi
+
+# 10^7 элементов (~80 MB)
+# if [ ! -f data/vector_1e7.txt ]; then
+#     echo "  Generating vector_1e7.txt (10,000,000 elements)..."
+#     python data/generate_data.py 10000000 data/vector_1e7.txt
+# fi
+
+# 10^8 элементов (~800 MB)
+# if [ ! -f data/vector_1e8.txt ]; then
+#     echo "  Generating vector_1e8.txt (100,000,000 elements)..."
+#     python data/generate_data.py 100000000 data/vector_1e8.txt
+# fi
+
+echo "Test data generation completed."
+echo ""
+
+# --- 3. Компиляция программы ---
+echo ">>> Compiling MPI program..."
+make clean
+make
+
+if [ $? -ne 0 ]; then
+    echo "ERROR: Compilation failed!"
+    exit 1
+fi
+
+echo "Compilation successful."
+echo ""
+
+# --- 4. Запуск тестов ---
+echo ">>> Running MPI tests..."
+echo "This may take a while depending on data sizes and number of processes..."
+echo ""
+
+# Создаем директорию для результатов
+mkdir -p docs
+
+# Запускаем тесты с 5 повторениями каждого
+# Результаты сохраняются в docs/results.csv
+./run_tests_mpi.sh \
+    --binary-path ./bin/task1_min_vector \
+    --data-dir ./data \
+    --num-retries 5 \
+    > docs/results.csv
+
+if [ $? -ne 0 ]; then
+    echo "ERROR: Tests failed!"
+    exit 1
+fi
+
+echo ""
+echo ">>> Tests completed successfully!"
+echo ""
+
+# --- 5. Вывод статистики ---
+echo "=========================================="
+echo "Results Summary"
+echo "=========================================="
+
+# Подсчитываем количество успешных тестов
+total_tests=$(tail -n +2 docs/results.csv | wc -l)
+failed_tests=$(tail -n +2 docs/results.csv | grep -c "ERROR\|FAILED")
+successful_tests=$((total_tests - failed_tests))
+
+echo "Total tests run: $total_tests"
+echo "Successful: $successful_tests"
+echo "Failed: $failed_tests"
+echo ""
+
+# Показываем первые несколько строк результатов
+echo "First 10 results:"
+head -n 11 docs/results.csv | column -t -s','
+echo ""
+
+echo "Full results saved to: docs/results.csv"
+echo ""
+
+# --- 6. Финальная информация ---
+echo "=========================================="
+echo "Job completed successfully!"
+echo "End Time: $(date)"
+echo "=========================================="
+echo ""
+echo "Next steps:"
+echo "1. Copy results to your local machine:"
+echo "   scp $(whoami)@ant.apmath.spbu.ru:~/Task1/docs/results.csv ./docs/"
+echo ""
+echo "2. Generate plots locally:"
+echo "   cd docs"
+echo "   python plot_results.py results.csv -o graphs/"

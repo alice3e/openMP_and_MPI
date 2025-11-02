@@ -17,13 +17,13 @@ def create_and_save_plots(csv_path: str, output_dir: str):
         print(f"Ошибка: Файл не найден по пути '{csv_path}'", file=sys.stderr)
         sys.exit(1)
 
-    required_columns = ['file_name', 'num_threads', 'time_sec', 'binary_name']
+    required_columns = ['file_name', 'num_processes', 'time_sec', 'binary_name']
     if not all(col in df.columns for col in required_columns):
         print(f"Ошибка: CSV файл должен содержать колонки: {required_columns}", file=sys.stderr)
         sys.exit(1)
 
     # --- 2. Агрегация данных ---
-    agg_df = df.groupby(['binary_name', 'file_name', 'num_threads'])['time_sec'].agg(
+    agg_df = df.groupby(['binary_name', 'file_name', 'num_processes'])['time_sec'].agg(
         median_time='median',
         min_time='min',
         max_time='max'
@@ -33,7 +33,7 @@ def create_and_save_plots(csv_path: str, output_dir: str):
     agg_df['err_max'] = agg_df['max_time'] - agg_df['median_time']
 
     # --- 3. Вычисление ускорения (Speedup) ---
-    t1_times = agg_df[agg_df['num_threads'] == 1][['binary_name', 'file_name', 'median_time']]
+    t1_times = agg_df[agg_df['num_processes'] == 1][['binary_name', 'file_name', 'median_time']]
     t1_times = t1_times.rename(columns={'median_time': 't1_median_time'})
     
     agg_df = pd.merge(agg_df, t1_times, on=['binary_name', 'file_name'], how='left')
@@ -88,12 +88,12 @@ def plot_runtime_subplot(ax, df: pd.DataFrame):
         color='darkcyan'
     )
     
-    ax.set_title('Зависимость времени выполнения от числа потоков', fontsize=12)
-    ax.set_xlabel('Количество потоков')
+    ax.set_title('Зависимость времени выполнения от числа процессов', fontsize=12)
+    ax.set_xlabel('Количество процессов')
     ax.set_ylabel('Медианное время (секунды)')
     
-    unique_threads = sorted(df['num_threads'].unique())
-    ax.set_xticks(unique_threads)
+    unique_processes = sorted(df['num_processes'].unique())
+    ax.set_xticks(unique_processes)
     ax.grid(True, which='both', linestyle='--', linewidth=0.5)
     
     # Логарифмическая шкала может быть полезна, если значения сильно разнятся
@@ -105,7 +105,7 @@ def plot_speedup_subplot(ax, df: pd.DataFrame):
     """Рисует график ускорения на переданном холсте (ax)."""
     
     ax.plot(
-        df['num_threads'],
+        df['num_processes'],
         df['speedup'],
         '-o',
         markersize=7,
@@ -116,12 +116,12 @@ def plot_speedup_subplot(ax, df: pd.DataFrame):
     # Горизонтальная линия на y=1 (нет ускорения/замедления)
     ax.axhline(y=1, color='grey', linestyle=':', label='Точка безубыточности')
     
-    ax.set_title('Зависимость ускорения от числа потоков', fontsize=12)
-    ax.set_xlabel('Количество потоков')
+    ax.set_title('Зависимость ускорения от числа процессов', fontsize=12)
+    ax.set_xlabel('Количество процессов')
     ax.set_ylabel('Ускорение (Speedup = T1 / Tp)')
     
-    unique_threads = sorted(df['num_threads'].unique())
-    ax.set_xticks(unique_threads)
+    unique_processes = sorted(df['num_processes'].unique())
+    ax.set_xticks(unique_processes)
     ax.grid(True, which='both', linestyle='--', linewidth=0.5)
     ax.legend()
 
