@@ -31,14 +31,30 @@ print_usage() {
     echo "  --num-retries:   Количество запусков каждого теста для усреднения."
 }
 
-# Функция для обработки прерывания (Ctrl+C)
+# Функция для обработки прерывания (Ctrl+C или scancel)
 process_and_exit() {
     echo "" >&2
-    echo ">>> Interrupted by user (Ctrl+C). Processing collected results... <<<" >&2
+    echo "========================================" >&2
+    echo ">>> INTERRUPTED! Processing collected results... <<<" >&2
+    echo "========================================" >&2
     
     if [ -s "$TMP_RESULTS_FILE" ] && [ $(wc -l < "$TMP_RESULTS_FILE") -gt 1 ]; then
+        # Выводим результаты в stdout (для перенаправления в файл)
         head -n 1 "$TMP_RESULTS_FILE"
         tail -n +2 "$TMP_RESULTS_FILE" | sort -t',' -k1,1 -k2,2 -k3,3n -k5,5n
+        
+        # ДУБЛИРУЕМ результаты в stderr для восстановления
+        echo "" >&2
+        echo "========================================" >&2
+        echo "BACKUP: Results saved to stderr below" >&2
+        echo "========================================" >&2
+        head -n 1 "$TMP_RESULTS_FILE" >&2
+        tail -n +2 "$TMP_RESULTS_FILE" | sort -t',' -k1,1 -k2,2 -k3,3n -k5,5n >&2
+        echo "" >&2
+        echo "========================================" >&2
+        echo "Total lines: $(wc -l < "$TMP_RESULTS_FILE")" >&2
+        echo "To recover: copy from slurm-*.err file" >&2
+        echo "========================================" >&2
     else
         echo ">>> No complete results to process. Exiting. <<<" >&2
     fi
@@ -80,8 +96,11 @@ TMP_RESULTS_FILE=$(mktemp)
 # Удаление временного файла при любом завершении
 trap 'rm -f "$TMP_RESULTS_FILE"' EXIT
 
-# Обработка прерывания Ctrl+C
-trap process_and_exit INT
+# Обработка прерываний:
+# INT - Ctrl+C в интерактивном режиме
+# TERM - scancel или kill (SLURM по умолчанию)
+# HUP - потеря соединения
+trap process_and_exit INT TERM HUP
 
 # --- Основной Цикл Тестирования ---
 

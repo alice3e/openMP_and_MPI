@@ -23,7 +23,7 @@
 #SBATCH --job-name=mpi_task2         # Имя задачи
 #SBATCH --output=slurm-%j.out        # Файл для stdout (%j = job ID)
 #SBATCH --error=slurm-%j.err         # Файл для stderr
-#SBATCH --time=03:00:00              # Максимальное время выполнения (2 часа)
+#SBATCH --time=06:00:00              # Максимальное время выполнения
 #SBATCH --nodes=8                    # Количество узлов
 #SBATCH --ntasks=128                 # Максимальное количество задач (процессов)
 #SBATCH --cpus-per-task=1            # Количество CPU на задачу
@@ -84,10 +84,10 @@ if [ ! -f data/vectors_1e8.txt ]; then
     ./data/generate_data.sh 100000000 data/vectors_1e8.txt
 fi
 
-# 5*10^8 элементов (~22 GB для двух векторов)
-if [ ! -f data/vectors_1e8_x5.txt ]; then
-    echo "  Generating vectors_1e8_x5.txt (2 vectors x 500,000,000 elements)..."
-    ./data/generate_data.sh 500000000 data/vectors_1e8_x5.txt
+# 5*10^8 элементов (~9 GB для двух векторов)
+if [ ! -f data/vectors_1e8_x2.txt ]; then
+    echo "  Generating vectors_1e8_x2.txt (2 vectors x 200,000,000 elements)..."
+    ./data/generate_data.sh 200000000 data/vectors_1e8_x2.txt
 fi
 
 echo "Test data generation completed."
