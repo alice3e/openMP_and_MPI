@@ -158,16 +158,19 @@ int main(int argc, char* argv[]) {
     double start_time = MPI_Wtime();
     
     // Выполняем передачу по кольцу num_iterations раз
+    // Используем MPI_Sendrecv для избежания deadlock
     for (int iter = 0; iter < num_iterations; ++iter) {
-        if (rank == ring_topology[0]) {
-            // Первый процесс в кольце: отправляет, затем получает
-            MPI_Send(buffer.data(), message_size, MPI_CHAR, next_rank, 0, MPI_COMM_WORLD);
-            MPI_Recv(buffer.data(), message_size, MPI_CHAR, prev_rank, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-        } else {
-            // Остальные процессы: получают, затем отправляют
-            MPI_Recv(buffer.data(), message_size, MPI_CHAR, prev_rank, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-            MPI_Send(buffer.data(), message_size, MPI_CHAR, next_rank, 0, MPI_COMM_WORLD);
-        }
+        vector<char> recv_buffer(message_size);
+        
+        // MPI_Sendrecv одновременно отправляет и получает, избегая deadlock
+        MPI_Sendrecv(
+            buffer.data(), message_size, MPI_CHAR, next_rank, 0,
+            recv_buffer.data(), message_size, MPI_CHAR, prev_rank, 0,
+            MPI_COMM_WORLD, MPI_STATUS_IGNORE
+        );
+        
+        // Копируем полученные данные обратно в buffer для следующей итерации
+        buffer = recv_buffer;
     }
     
     double end_time = MPI_Wtime();
