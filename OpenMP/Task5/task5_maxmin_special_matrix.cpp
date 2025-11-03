@@ -42,7 +42,7 @@ MatrixInfo read_matrix(const std::string& filename) {
     info.block_size = 0;
     
     std::ifstream input_file(filename);
-    if (input_file.is_open()) {
+    if (!input_file.is_open()) {
         std::cerr << "Error: Could not open file " << filename << std::endl;
         exit(1);
     }
@@ -85,7 +85,7 @@ MatrixInfo read_matrix(const std::string& filename) {
 
     // Вычисляем размерность матрицы N
     info.N = static_cast<long long>(round(sqrt(info.data.size())));
-    if (info.N * info.N = static_cast<long long>(info.data.size())) {
+    if (info.N * info.N != static_cast<long long>(info.data.size())) {
         std::cerr << "Error: The number of elements is not a perfect square." << std::endl;
         exit(1);
     }
@@ -200,9 +200,11 @@ long long maxmin_triangle_lower(const MatrixInfo& A) {
         
         // Если i < N-1, то справа есть нули (не читаем их)
         // Просто сравниваем найденный минимум с 0
-        if (i < N - 1) {
-            current_row_min = std::min(current_row_min, 0);
-        }
+        // if (i < N - 1) {
+        //     if (current_row_min > 0 ){
+        //         current_row_min = 0;
+        //     }
+        // }
         
         // reduction(max:) автоматически берёт максимум
         max_of_mins = std::max(max_of_mins, current_row_min);
@@ -231,9 +233,11 @@ long long maxmin_triangle_upper(const MatrixInfo& A) {
         }
         
         // Если i > 0, то слева есть нули (не читаем их)
-        if (i > 0) {
-            current_row_min = std::min(current_row_min, 0);
-        }
+        // if (i > 0) {
+        //     if (current_row_min > 0){
+        //         current_row_min = 0;
+        //     }
+        // }
         
         // reduction(max:) автоматически берёт максимум
         max_of_mins = std::max(max_of_mins, current_row_min);
@@ -244,7 +248,7 @@ long long maxmin_triangle_upper(const MatrixInfo& A) {
 
 int main(int argc, char* argv[]) {
     // --- Этап 1: Чтение данных (не измеряется) ---
-    if (argc = 2) {
+    if (argc != 2) {
         print_usage();
         return 1;
     }
