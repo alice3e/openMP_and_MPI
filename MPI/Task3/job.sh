@@ -1,11 +1,11 @@
 #!/bin/bash
 
 # ==============================================================================
-# job.sh - SLURM скрипт для запуска MPI тестов на кластере
+# job.sh - SLURM скрипт для запуска MPI тестов на кластере (Task 3)
 #
 # Этот скрипт:
-# 1. Загружает необходимые модули (OpenMPI, GCC, Python)
-# 2. Генерирует тестовые данные
+# 1. Загружает необходимые модули (OpenMPI, GCC)
+# 2. Генерирует тестовые конфигурации для same_node и diff_node
 # 3. Компилирует MPI программу
 # 4. Запускает все тесты через run_tests_mpi.sh
 # 5. Сохраняет результаты в docs/results.csv
@@ -59,60 +59,68 @@ echo ">>> Generating test configurations..."
 # Создаем директорию data, если её нет
 mkdir -p data
 
-# Определяем топологии для тестирования
-# Топология 1: процессы на одном узле (0-15)
-TOPO_SAME_NODE="0 1 2 3 4 5 6 7 8"
+# Функция для определения количества итераций в зависимости от размера сообщения
+get_iterations() {
+    local size=$1
+    if [ $size -le 64 ]; then
+        echo 20000
+    elif [ $size -le 1024 ]; then
+        echo 5000
+    elif [ $size -le 65536 ]; then
+        echo 2000
+    elif [ $size -le 524288 ]; then
+        echo 500
+    elif [ $size -le 2097152 ]; then
+        echo 200
+    else
+        echo 50
+    fi
+}
 
-# Топология 2: процессы на разных узлах (по 16 процессов на узел)
-TOPO_DIFF_NODES="0 16 32 48 64 80 96 112"
+# Определяем пары процессов для тестирования
+# Same node: процессы на одном узле (предполагаем 16 процессов на узел)
+PROC_SAME_1=0
+PROC_SAME_2=8
 
+# Diff nodes: процессы на разных узлах
+PROC_DIFF_1=0
+PROC_DIFF_2=16
 
-# Количество итераций для разных размеров сообщений
-ITERATIONS_SMALL=1000  # Для маленьких сообщений
-ITERATIONS_MEDIUM=1000  # Для средних сообщений
-ITERATIONS_LARGE=1000    # Для больших сообщений
+# Массив размеров сообщений для тестирования
+MESSAGE_SIZES=(
+    1          # 1 byte
+    10         # 10 bytes
+    100        # 100 bytes
+    1024       # 1 KB
+    10240      # 10 KB
+    102400     # 100 KB
+    1048576    # 1 MB
+    10485760   # 10 MB
+)
 
-# Генерируем конфигурации для разных размеров сообщений
-
-# 1 байт (минимальное сообщение)
-echo "  Generating config for 1 byte message..."
-./data/generate_data.sh 1 "$TOPO_SAME_NODE" $ITERATIONS_SMALL data/config_1b_same_node.txt
-./data/generate_data.sh 1 "$TOPO_DIFF_NODES" $ITERATIONS_SMALL data/config_1b_diff_nodes.txt
-
-# 10 байт
-echo "  Generating config for 10 bytes message..."
-./data/generate_data.sh 10 "$TOPO_SAME_NODE" $ITERATIONS_SMALL data/config_10b_same_node.txt
-./data/generate_data.sh 10 "$TOPO_DIFF_NODES" $ITERATIONS_SMALL data/config_10b_diff_nodes.txt
-
-# 100 байт
-echo "  Generating config for 100 bytes message..."
-./data/generate_data.sh 100 "$TOPO_SAME_NODE" $ITERATIONS_SMALL data/config_100b_same_node.txt
-./data/generate_data.sh 100 "$TOPO_DIFF_NODES" $ITERATIONS_SMALL data/config_100b_diff_nodes.txt
-
-# 1 KB
-echo "  Generating config for 1 KB message..."
-./data/generate_data.sh 1000 "$TOPO_SAME_NODE" $ITERATIONS_MEDIUM data/config_1kb_same_node.txt
-./data/generate_data.sh 1000 "$TOPO_DIFF_NODES" $ITERATIONS_MEDIUM data/config_1kb_diff_nodes.txt
-
-# 10 KB
-echo "  Generating config for 10 KB message..."
-./data/generate_data.sh 10000 "$TOPO_SAME_NODE" $ITERATIONS_MEDIUM data/config_10kb_same_node.txt
-./data/generate_data.sh 10000 "$TOPO_DIFF_NODES" $ITERATIONS_MEDIUM data/config_10kb_diff_nodes.txt
-
-# 100 KB
-echo "  Generating config for 100 KB message..."
-./data/generate_data.sh 100000 "$TOPO_SAME_NODE" $ITERATIONS_MEDIUM data/config_100kb_same_node.txt
-./data/generate_data.sh 100000 "$TOPO_DIFF_NODES" $ITERATIONS_MEDIUM data/config_100kb_diff_nodes.txt
-
-# 1 MB
-echo "  Generating config for 1 MB message..."
-./data/generate_data.sh 1000000 "$TOPO_SAME_NODE" $ITERATIONS_LARGE data/config_1mb_same_node.txt
-./data/generate_data.sh 1000000 "$TOPO_DIFF_NODES" $ITERATIONS_LARGE data/config_1mb_diff_nodes.txt
-
-# 10 MB
-echo "  Generating config for 10 MB message..."
-./data/generate_data.sh 10000000 "$TOPO_SAME_NODE" $ITERATIONS_LARGE data/config_10mb_same_node.txt
-./data/generate_data.sh 10000000 "$TOPO_DIFF_NODES" $ITERATIONS_LARGE data/config_10mb_diff_nodes.txt
+# Генерируем конфигурации для каждого размера сообщения
+for size in "${MESSAGE_SIZES[@]}"; do
+    iters=$(get_iterations $size)
+    
+    # Форматируем размер для имени файла
+    if [ $size -lt 1024 ]; then
+        size_str="${size}b"
+    elif [ $size -lt 1048576 ]; then
+        size_kb=$((size / 1024))
+        size_str="${size_kb}kb"
+    else
+        size_mb=$((size / 1048576))
+        size_str="${size_mb}mb"
+    fi
+    
+    echo "  Generating configs for $size_str ($size bytes, $iters iterations)..."
+    
+    # Same node configuration
+    ./data/generate_data.sh $size $PROC_SAME_1 $PROC_SAME_2 $iters "data/config_${size_str}_same_node.txt"
+    
+    # Diff nodes configuration
+    ./data/generate_data.sh $size $PROC_DIFF_1 $PROC_DIFF_2 $iters "data/config_${size_str}_diff_nodes.txt"
+done
 
 echo "Test configuration generation completed."
 echo ""
@@ -143,7 +151,7 @@ mkdir -p docs
 ./run_tests_mpi.sh \
     --binary-path ./bin/task3_message_passing \
     --data-dir ./data \
-    --num-retries 3 \
+    --num-retries 5 \
     > docs/results.csv
 
 if [ $? -ne 0 ]; then
@@ -162,7 +170,7 @@ echo "=========================================="
 
 # Подсчитываем количество успешных тестов
 total_tests=$(tail -n +2 docs/results.csv | wc -l)
-failed_tests=$(tail -n +2 docs/results.csv | grep -c "ERROR\|FAILED")
+failed_tests=$(tail -n +2 docs/results.csv | grep -c "ERROR")
 successful_tests=$((total_tests - failed_tests))
 
 echo "Total tests run: $total_tests"
@@ -171,8 +179,8 @@ echo "Failed: $failed_tests"
 echo ""
 
 # Показываем первые несколько строк результатов
-echo "First 10 results:"
-head -n 11 docs/results.csv | column -t -s','
+echo "First 15 results:"
+head -n 16 docs/results.csv | column -t -s','
 echo ""
 
 echo "Full results saved to: docs/results.csv"
@@ -186,8 +194,8 @@ echo "=========================================="
 echo ""
 echo "Next steps:"
 echo "1. Copy results to your local machine:"
-echo "   scp $(whoami)@ant.apmath.spbu.ru:~/Task1/docs/results.csv ./docs/"
+echo "   scp $(whoami)@ant.apmath.spbu.ru:~/Task3/docs/results.csv ./docs/"
 echo ""
 echo "2. Generate plots locally:"
 echo "   cd docs"
-echo "   python plot_results results.csv -o graphs/"
+echo "   python plot_results.py results.csv -o graphs/"

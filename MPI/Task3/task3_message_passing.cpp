@@ -1,190 +1,244 @@
 /**
- * Task 3: Измерение времени передачи данных между процессами (MPI Ring)
- * НЕ РАБОТАЕТ БЕСКОНЕЧНОЕ ОЖИДАНИЕ
- * Программа измеряет зависимость времени выполнения операции передачи данных
- * от длины сообщения. Процессы обмениваются сообщениями по кольцу.
+ * Task 3: Измерение времени передачи данных между процессами (MPI Ping-Pong)
+ * 
+ * Программа измеряет детальные характеристики передачи данных между двумя процессами.
+ * Собирает расширенные метрики для анализа производительности.
  * 
  * Формат входного файла:
- * Строка 1: размер сообщения в байтах (1 символ = 1 байт)
- * Строка 2: последовательность процессов для передачи (ring topology)
+ * Строка 1: размер сообщения в байтах
+ * Строка 2: пара номеров процессов (например: 0 16)
  * Строка 3: количество итераций
  * 
  * Пример файла:
  * 10000
- * 0 16 32 48
+ * 0 16
  * 1000
  * 
- * Это означает: сообщение 10000 байт передается по кольцу
- * 0 -> 16 -> 32 -> 48 -> 0 -> 16 -> ... (1000 раз)
- * 
  * Использование:
- *   mpirun -np <N> ./bin/task3_message_passing <input_file>
+ *   mpirun -np 128 ./bin/task3_message_passing <input_file>
  * 
- * Выход (только процесс 0):
- *   <bandwidth_mbps> <avg_time_per_iteration>
+ * Примечание: Программа всегда запускается на всех 128 ядрах для изоляции.
+ * 
+ * Выход (только первый процесс из пары, CSV формат):
+ *   message_size,proc1,proc2,location,num_iterations,total_time,avg_rtt,min_rtt,max_rtt,bandwidth_bytes_per_sec,latency_us
+ * 
+ * Где:
+ *   - message_size: размер сообщения в байтах
+ *   - proc1, proc2: номера процессов
+ *   - location: "same_node" или "diff_node"
+ *   - num_iterations: количество итераций
+ *   - total_time: общее время в секундах
+ *   - avg_rtt: среднее время round-trip в секундах
+ *   - min_rtt: минимальное время round-trip в секундах
+ *   - max_rtt: максимальное время round-trip в секундах
+ *   - bandwidth_bytes_per_sec: пропускная способность в байтах/сек
+ *   - latency_us: односторонняя задержка в микросекундах
  */
 
 #include <mpi.h>
 #include <iostream>
 #include <fstream>
 #include <vector>
+#include <string>
 #include <sstream>
-#include <cstdlib>
 #include <iomanip>
+#include <cstdlib>
+#include <cstdint>
 #include <algorithm>
+#include <limits>
+#include <cmath>
 
 using namespace std;
 
-int main(int argc, char* argv[]) {
-    // Инициализация MPI
+// Определяем расположение процессов (на одном узле или на разных)
+string determine_location(int proc1, int proc2) {
+    // Предполагаем, что на каждом узле 16 процессов (0-15, 16-31, 32-47, ...)
+    const int PROCS_PER_NODE = 16;
+    int node1 = proc1 / PROCS_PER_NODE;
+    int node2 = proc2 / PROCS_PER_NODE;
+    
+    return (node1 == node2) ? "same_node" : "diff_node";
+}
+
+int main(int argc, char** argv) {
     MPI_Init(&argc, &argv);
-    
-    int rank, size;
-    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
-    MPI_Comm_size(MPI_COMM_WORLD, &size);
-    
-    // Проверка аргументов командной строки
+
+    int worldSize = 1;
+    int worldRank = 0;
+    MPI_Comm_size(MPI_COMM_WORLD, &worldSize);
+    MPI_Comm_rank(MPI_COMM_WORLD, &worldRank);
+
+    // Проверка аргументов
     if (argc != 2) {
-        if (rank == 0) {
+        if (worldRank == 0) {
             cerr << "Usage: " << argv[0] << " <input_file>" << endl;
         }
         MPI_Finalize();
         return 1;
     }
-    
+
     string filename = argv[1];
-    int message_size = 0;
-    vector<int> ring_topology;
-    int num_iterations = 0;
-    
+    int64_t messageSizeBytes = 0;
+    int proc1 = -1;
+    int proc2 = -1;
+    int numIterations = 0;
+
     // Процесс 0 читает конфигурацию из файла
-    if (rank == 0) {
+    if (worldRank == 0) {
         ifstream file(filename);
         if (!file.is_open()) {
             cerr << "Error: Cannot open file " << filename << endl;
-            message_size = -1;
+            messageSizeBytes = -1;
         } else {
             string line;
             
             // Читаем размер сообщения
             if (getline(file, line)) {
-                message_size = atoi(line.c_str());
+                messageSizeBytes = stoll(line);
             }
             
-            // Читаем топологию кольца
+            // Читаем пару процессов
             if (getline(file, line)) {
                 istringstream iss(line);
-                int proc;
-                while (iss >> proc) {
-                    ring_topology.push_back(proc);
-                }
+                iss >> proc1 >> proc2;
             }
             
             // Читаем количество итераций
             if (getline(file, line)) {
-                num_iterations = atoi(line.c_str());
+                numIterations = atoi(line.c_str());
             }
             
             file.close();
             
             // Валидация
-            if (message_size <= 0 || ring_topology.empty() || num_iterations <= 0) {
+            if (messageSizeBytes < 0 || proc1 < 0 || proc2 < 0 || 
+                proc1 >= worldSize || proc2 >= worldSize || proc1 == proc2 || 
+                numIterations <= 0) {
                 cerr << "Error: Invalid configuration in file" << endl;
-                message_size = -1;
+                messageSizeBytes = -1;
             }
         }
     }
-    
+
     // Рассылаем конфигурацию всем процессам
-    MPI_Bcast(&message_size, 1, MPI_INT, 0, MPI_COMM_WORLD);
+    MPI_Bcast(&messageSizeBytes, 1, MPI_INT64_T, 0, MPI_COMM_WORLD);
     
-    if (message_size < 0) {
+    if (messageSizeBytes < 0) {
         MPI_Finalize();
         return 1;
     }
     
-    // Рассылаем размер топологии
-    int topology_size = ring_topology.size();
-    MPI_Bcast(&topology_size, 1, MPI_INT, 0, MPI_COMM_WORLD);
+    MPI_Bcast(&proc1, 1, MPI_INT, 0, MPI_COMM_WORLD);
+    MPI_Bcast(&proc2, 1, MPI_INT, 0, MPI_COMM_WORLD);
+    MPI_Bcast(&numIterations, 1, MPI_INT, 0, MPI_COMM_WORLD);
+
+    // Проверяем, участвует ли текущий процесс в ping-pong
+    bool isParticipant = (worldRank == proc1 || worldRank == proc2);
     
-    // Рассылаем топологию
-    if (rank != 0) {
-        ring_topology.resize(topology_size);
-    }
-    MPI_Bcast(ring_topology.data(), topology_size, MPI_INT, 0, MPI_COMM_WORLD);
-    
-    // Рассылаем количество итераций
-    MPI_Bcast(&num_iterations, 1, MPI_INT, 0, MPI_COMM_WORLD);
-    
-    // Проверяем, участвует ли текущий процесс в кольце
-    bool is_in_ring = find(ring_topology.begin(), ring_topology.end(), rank) != ring_topology.end();
-    
-    if (!is_in_ring) {
-        // Процесс не участвует в передаче, просто завершаемся
+    if (!isParticipant) {
+        // Процесс не участвует в обмене, просто завершаемся
         MPI_Finalize();
         return 0;
     }
+
+    // Определяем расположение процессов
+    string location = determine_location(proc1, proc2);
+
+    // Подготовка буферов
+    const int64_t messageSizeSafe = (messageSizeBytes < 0) ? 0 : messageSizeBytes;
+    const size_t bufferSize = static_cast<size_t>(messageSizeSafe);
     
-    // Создаем буфер для сообщения
-    vector<char> buffer(message_size);
+    vector<char> sendBuffer(bufferSize, 'x');
+    vector<char> recvBuffer(bufferSize, 0);
     
-    // Заполняем буфер данными (только первый процесс в кольце)
-    if (rank == ring_topology[0]) {
-        for (int i = 0; i < message_size; ++i) {
-            buffer[i] = 'A' + (i % 26);
-        }
-    }
-    
-    // Синхронизация перед началом измерений
+    // Массив для хранения времени каждой итерации
+    vector<double> rttTimes;
+    rttTimes.reserve(numIterations);
+
+    // Warm-up фаза
+    const int warmUpIterations = min(10, numIterations);
     MPI_Barrier(MPI_COMM_WORLD);
     
-    double start_time = MPI_Wtime();
-    
-    // Выполняем передачу по кольцу num_iterations раз
-    // Последовательная передача: в каждый момент только один процесс отправляет
-    for (int iter = 0; iter < num_iterations; ++iter) {
-        // Каждый процесс по очереди отправляет сообщение следующему
-        for (int step = 0; step < topology_size; ++step) {
-            int sender_position = step;
-            int sender_rank = ring_topology[sender_position];
-            int receiver_position = (step + 1) % topology_size;
-            int receiver_rank = ring_topology[receiver_position];
-            
-            if (rank == sender_rank) {
-                // Текущий процесс отправляет
-                MPI_Send(buffer.data(), message_size, MPI_CHAR, receiver_rank, 0, MPI_COMM_WORLD);
-            }
-            else if (rank == receiver_rank) {
-                // Текущий процесс получает
-                MPI_Recv(buffer.data(), message_size, MPI_CHAR, sender_rank, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-            }
-            
-            // Синхронизация после каждого шага
-            MPI_Barrier(MPI_COMM_WORLD);
+    for (int iter = 0; iter < warmUpIterations; ++iter) {
+        if (worldRank == proc1) {
+            MPI_Send(sendBuffer.data(), static_cast<int>(bufferSize), MPI_CHAR, proc2, 100, MPI_COMM_WORLD);
+            MPI_Recv(recvBuffer.data(), static_cast<int>(bufferSize), MPI_CHAR, proc2, 101, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
+        }
+        else if (worldRank == proc2) {
+            MPI_Recv(recvBuffer.data(), static_cast<int>(bufferSize), MPI_CHAR, proc1, 100, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
+            MPI_Send(sendBuffer.data(), static_cast<int>(bufferSize), MPI_CHAR, proc1, 101, MPI_COMM_WORLD);
         }
     }
-    
-    double end_time = MPI_Wtime();
-    double elapsed_time = end_time - start_time;
-    
-    // Только первый процесс в кольце выводит результаты
-    if (rank == ring_topology[0]) {
-        // Вычисляем среднее время на одну итерацию
-        double avg_time_per_iteration = elapsed_time / num_iterations;
+
+    // Основные измерения с детальным сбором времени
+    MPI_Barrier(MPI_COMM_WORLD);
+    const double timeStart = MPI_Wtime();
+
+    for (int iter = 0; iter < numIterations; ++iter) {
+        double iterStart = MPI_Wtime();
         
-        // Вычисляем пропускную способность (bandwidth) в MB/s
-        // Сообщение проходит через все процессы в кольце
-        int num_hops = ring_topology.size();
-        double total_data_transferred = (double)message_size * num_hops * num_iterations;
-        double bandwidth_mbps = (total_data_transferred / (1024.0 * 1024.0)) / elapsed_time;
+        if (worldRank == proc1) {
+            MPI_Send(sendBuffer.data(), static_cast<int>(bufferSize), MPI_CHAR, proc2, 100, MPI_COMM_WORLD);
+            MPI_Recv(recvBuffer.data(), static_cast<int>(bufferSize), MPI_CHAR, proc2, 101, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
+        }
+        else if (worldRank == proc2) {
+            MPI_Recv(recvBuffer.data(), static_cast<int>(bufferSize), MPI_CHAR, proc1, 100, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
+            MPI_Send(sendBuffer.data(), static_cast<int>(bufferSize), MPI_CHAR, proc1, 101, MPI_COMM_WORLD);
+        }
         
-        // Выводим результаты в формате: <bandwidth_mbps> <avg_time_per_iteration>
-        cout << fixed << setprecision(17);
-        cout << bandwidth_mbps << " ";
-        cout << avg_time_per_iteration << endl;
+        double iterEnd = MPI_Wtime();
+        
+        // Только proc1 собирает статистику
+        if (worldRank == proc1) {
+            rttTimes.push_back(iterEnd - iterStart);
+        }
     }
-    
-    // Завершение MPI
+
+    MPI_Barrier(MPI_COMM_WORLD);
+    const double timeEnd = MPI_Wtime();
+
+    // Расчет метрик (только первый процесс из пары)
+    if (worldRank == proc1) {
+        const double totalTimeSeconds = timeEnd - timeStart;
+        
+        // Вычисляем статистику по RTT
+        double avgRTT = 0.0;
+        double minRTT = numeric_limits<double>::max();
+        double maxRTT = numeric_limits<double>::min();
+        
+        for (double rtt : rttTimes) {
+            avgRTT += rtt;
+            minRTT = min(minRTT, rtt);
+            maxRTT = max(maxRTT, rtt);
+        }
+        avgRTT /= numIterations;
+        
+        // Bandwidth: односторонняя пропускная способность
+        // RTT включает отправку и получение, поэтому делим на 2
+        double bandwidthBytesPerSec = 0.0;
+        if (avgRTT > 0.0 && bufferSize > 0) {
+            bandwidthBytesPerSec = static_cast<double>(bufferSize) / (avgRTT * 0.5);
+        }
+        
+        // Latency: односторонняя задержка в микросекундах
+        // Для малых сообщений latency ≈ RTT/2
+        double latencyMicroseconds = (avgRTT * 0.5) * 1e6;
+        
+        // Вывод результатов в CSV формате
+        // Формат: message_size,proc1,proc2,location,num_iterations,total_time,avg_rtt,min_rtt,max_rtt,bandwidth_bytes_per_sec,latency_us
+        cout << bufferSize << ","
+             << proc1 << ","
+             << proc2 << ","
+             << location << ","
+             << numIterations << ","
+             << fixed << setprecision(6) << totalTimeSeconds << ","
+             << fixed << setprecision(9) << avgRTT << ","
+             << fixed << setprecision(9) << minRTT << ","
+             << fixed << setprecision(9) << maxRTT << ","
+             << fixed << setprecision(3) << bandwidthBytesPerSec << ","
+             << fixed << setprecision(3) << latencyMicroseconds << endl;
+    }
+
     MPI_Finalize();
     return 0;
 }

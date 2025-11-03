@@ -1,134 +1,270 @@
+#!/usr/bin/env python3
+"""
+plot_results.py - Скрипт для визуализации результатов Task 3 (MPI Ping-Pong)
+
+Создает графики для анализа производительности передачи данных между процессами:
+1. Bandwidth vs Message Size (same_node vs diff_node)
+2. Latency vs Message Size (same_node vs diff_node)
+3. RTT Statistics (avg, min, max)
+
+Использование:
+    python plot_results.py results.csv -o graphs/
+"""
+
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
 import argparse
 import sys
 from pathlib import Path
+import numpy as np
 
 def create_and_save_plots(csv_path: str, output_dir: str):
     """
-    Основная функция, которая читает CSV, подготавливает данные и
-    запускает построение графиков для каждой уникальной задачи.
+    Основная функция для чтения CSV и создания графиков.
     """
-    # --- 1. Чтение и подготовка данных ---
+    # --- 1. Чтение данных ---
     try:
         df = pd.read_csv(csv_path)
     except FileNotFoundError:
         print(f"Ошибка: Файл не найден по пути '{csv_path}'", file=sys.stderr)
         sys.exit(1)
 
-    required_columns = ['file_name', 'num_processes', 'time_sec', 'binary_name']
+    required_columns = ['message_size', 'location', 'bandwidth_bytes_per_sec', 'latency_us', 
+                       'avg_rtt', 'min_rtt', 'max_rtt']
     if not all(col in df.columns for col in required_columns):
         print(f"Ошибка: CSV файл должен содержать колонки: {required_columns}", file=sys.stderr)
         sys.exit(1)
 
+    # Фильтруем ошибочные записи
+    df = df[df['bandwidth_bytes_per_sec'] != 'ERROR']
+    df = df[df['latency_us'] != 'ERROR']
+    
+    # Преобразуем типы данных
+    df['message_size'] = pd.to_numeric(df['message_size'])
+    df['bandwidth_bytes_per_sec'] = pd.to_numeric(df['bandwidth_bytes_per_sec'])
+    df['latency_us'] = pd.to_numeric(df['latency_us'])
+    df['avg_rtt'] = pd.to_numeric(df['avg_rtt'])
+    df['min_rtt'] = pd.to_numeric(df['min_rtt'])
+    df['max_rtt'] = pd.to_numeric(df['max_rtt'])
+
     # --- 2. Агрегация данных ---
-    agg_df = df.groupby(['binary_name', 'file_name', 'num_processes'])['time_sec'].agg(
-        median_time='median',
-        min_time='min',
-        max_time='max'
-    ).reset_index()
+    agg_df = df.groupby(['message_size', 'location']).agg({
+        'bandwidth_bytes_per_sec': ['median', 'min', 'max'],
+        'latency_us': ['median', 'min', 'max'],
+        'avg_rtt': 'median',
+        'min_rtt': 'min',
+        'max_rtt': 'max'
+    }).reset_index()
     
-    agg_df['err_min'] = agg_df['median_time'] - agg_df['min_time']
-    agg_df['err_max'] = agg_df['max_time'] - agg_df['median_time']
+    # Упрощаем названия колонок
+    agg_df.columns = ['message_size', 'location', 
+                      'bandwidth_median', 'bandwidth_min', 'bandwidth_max',
+                      'latency_median', 'latency_min', 'latency_max',
+                      'rtt_avg', 'rtt_min', 'rtt_max']
 
-    # --- 3. Вычисление ускорения (Speedup) ---
-    t1_times = agg_df[agg_df['num_processes'] == 1][['binary_name', 'file_name', 'median_time']]
-    t1_times = t1_times.rename(columns={'median_time': 't1_median_time'})
-    
-    agg_df = pd.merge(agg_df, t1_times, on=['binary_name', 'file_name'], how='left')
-    
-    # Защита от деления на ноль, если T1 вдруг оказался равен 0
-    agg_df['speedup'] = agg_df.apply(
-        lambda row: row['t1_median_time'] / row['median_time'] if row['median_time'] > 0 else 0,
-        axis=1
-    )
+    # Преобразуем bandwidth в MB/s для удобства
+    agg_df['bandwidth_mbps'] = agg_df['bandwidth_median'] / (1024 * 1024)
+    agg_df['bandwidth_mbps_min'] = agg_df['bandwidth_min'] / (1024 * 1024)
+    agg_df['bandwidth_mbps_max'] = agg_df['bandwidth_max'] / (1024 * 1024)
 
-    # --- 4. Построение коллажа графиков для каждой задачи ---
+    # --- 3. Создание графиков ---
+    sns.set_theme(style="whitegrid")
     
-    # Уникальные комбинации (бинарник, файл)
-    tasks = agg_df[['binary_name', 'file_name']].drop_duplicates().to_records(index=False)
+    # График 1: Bandwidth vs Message Size
+    plot_bandwidth(agg_df, output_dir)
     
-    for binary_name, file_name in tasks:
-        # Выбираем данные для конкретной задачи
-        task_df = agg_df[(agg_df['binary_name'] == binary_name) & (agg_df['file_name'] == file_name)]
+    # График 2: Latency vs Message Size
+    plot_latency(agg_df, output_dir)
+    
+    # График 3: RTT Statistics
+    plot_rtt_statistics(agg_df, output_dir)
+    
+    # График 4: Сравнительный анализ (коллаж)
+    plot_comparison_collage(agg_df, output_dir)
+
+    print(f"\nВсе графики сохранены в директории: {output_dir}")
+
+
+def plot_bandwidth(df: pd.DataFrame, output_dir: str):
+    """График пропускной способности vs размер сообщения."""
+    fig, ax = plt.subplots(figsize=(12, 7))
+    
+    for location in ['same_node', 'diff_node']:
+        data = df[df['location'] == location]
         
-        # Создаем коллаж из двух графиков (2 строки, 1 колонка)
-        fig, axes = plt.subplots(2, 1, figsize=(10, 12))
-        sns.set_theme(style="whitegrid")
+        ax.plot(
+            data['message_size'],
+            data['bandwidth_mbps'],
+            '-o',
+            markersize=8,
+            label=f'{location.replace("_", " ").title()}',
+            linewidth=2
+        )
         
-        # Общий заголовок для всего файла
-        fig.suptitle(f'Анализ производительности для задачи\n{binary_name} | {file_name}', fontsize=16)
-
-        # Построение каждого графика на своем "холсте" (axes)
-        plot_runtime_subplot(axes[0], task_df)
-        plot_speedup_subplot(axes[1], task_df)
-
-        # Улучшение расположения элементов
-        plt.tight_layout(rect=[0, 0.03, 1, 0.96]) # Оставляем место для suptitle
-
-        # Сохранение файла
-        output_filename = f"{binary_name}_{file_name.replace('.txt', '')}.png"
-        output_path = Path(output_dir) / output_filename
-        plt.savefig(output_path, dpi=300)
-        print(f"График сохранен в: {output_path}")
-        plt.close(fig) # Закрываем фигуру, чтобы освободить память
-
-
-def plot_runtime_subplot(ax, df: pd.DataFrame):
-    """Рисует график времени выполнения на переданном холсте (ax)."""
+        # Добавляем область неопределенности (min-max)
+        ax.fill_between(
+            data['message_size'],
+            data['bandwidth_mbps_min'],
+            data['bandwidth_mbps_max'],
+            alpha=0.2
+        )
     
-    ax.errorbar(
-        x=df['num_processes'],
-        y=df['median_time'],
-        yerr=[df['err_min'], df['err_max']],
-        fmt='-o',
-        markersize=7,
-        capsize=5,
-        color='darkcyan'
-    )
+    ax.set_xscale('log')
+    ax.set_yscale('log')
+    ax.set_xlabel('Message Size (bytes)', fontsize=12)
+    ax.set_ylabel('Bandwidth (MB/s)', fontsize=12)
+    ax.set_title('Bandwidth vs Message Size\n(Same Node vs Different Nodes)', fontsize=14, fontweight='bold')
+    ax.legend(fontsize=11)
+    ax.grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.7)
     
-    ax.set_title('Зависимость времени выполнения от числа процессов', fontsize=12)
-    ax.set_xlabel('Количество процессов')
-    ax.set_ylabel('Медианное время (секунды)')
+    plt.tight_layout()
+    output_path = Path(output_dir) / 'bandwidth_vs_message_size.png'
+    plt.savefig(output_path, dpi=300, bbox_inches='tight')
+    print(f"График сохранен: {output_path}")
+    plt.close(fig)
+
+
+def plot_latency(df: pd.DataFrame, output_dir: str):
+    """График задержки vs размер сообщения."""
+    fig, ax = plt.subplots(figsize=(12, 7))
     
-    unique_processes = sorted(df['num_processes'].unique())
-    ax.set_xticks(unique_processes)
-    ax.grid(True, which='both', linestyle='--', linewidth=0.5)
+    for location in ['same_node', 'diff_node']:
+        data = df[df['location'] == location]
+        
+        ax.plot(
+            data['message_size'],
+            data['latency_median'],
+            '-o',
+            markersize=8,
+            label=f'{location.replace("_", " ").title()}',
+            linewidth=2
+        )
+        
+        # Добавляем область неопределенности
+        ax.fill_between(
+            data['message_size'],
+            data['latency_min'],
+            data['latency_max'],
+            alpha=0.2
+        )
     
-    # Логарифмическая шкала может быть полезна, если значения сильно разнятся
-    if df['median_time'].max() / df['median_time'].min() > 50:
+    ax.set_xscale('log')
+    ax.set_yscale('log')
+    ax.set_xlabel('Message Size (bytes)', fontsize=12)
+    ax.set_ylabel('Latency (microseconds)', fontsize=12)
+    ax.set_title('One-Way Latency vs Message Size\n(Same Node vs Different Nodes)', fontsize=14, fontweight='bold')
+    ax.legend(fontsize=11)
+    ax.grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.7)
+    
+    plt.tight_layout()
+    output_path = Path(output_dir) / 'latency_vs_message_size.png'
+    plt.savefig(output_path, dpi=300, bbox_inches='tight')
+    print(f"График сохранен: {output_path}")
+    plt.close(fig)
+
+
+def plot_rtt_statistics(df: pd.DataFrame, output_dir: str):
+    """График статистики RTT (avg, min, max)."""
+    fig, axes = plt.subplots(1, 2, figsize=(16, 6))
+    
+    for idx, location in enumerate(['same_node', 'diff_node']):
+        data = df[df['location'] == location]
+        ax = axes[idx]
+        
+        # Преобразуем RTT в микросекунды для удобства
+        rtt_avg_us = data['rtt_avg'] * 1e6
+        rtt_min_us = data['rtt_min'] * 1e6
+        rtt_max_us = data['rtt_max'] * 1e6
+        
+        ax.plot(data['message_size'], rtt_avg_us, '-o', label='Average RTT', linewidth=2, markersize=7)
+        ax.plot(data['message_size'], rtt_min_us, '--s', label='Min RTT', linewidth=1.5, markersize=5, alpha=0.7)
+        ax.plot(data['message_size'], rtt_max_us, '--^', label='Max RTT', linewidth=1.5, markersize=5, alpha=0.7)
+        
+        ax.set_xscale('log')
         ax.set_yscale('log')
+        ax.set_xlabel('Message Size (bytes)', fontsize=11)
+        ax.set_ylabel('Round-Trip Time (microseconds)', fontsize=11)
+        ax.set_title(f'RTT Statistics - {location.replace("_", " ").title()}', fontsize=12, fontweight='bold')
+        ax.legend(fontsize=10)
+        ax.grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.7)
+    
+    plt.tight_layout()
+    output_path = Path(output_dir) / 'rtt_statistics.png'
+    plt.savefig(output_path, dpi=300, bbox_inches='tight')
+    print(f"График сохранен: {output_path}")
+    plt.close(fig)
 
 
-def plot_speedup_subplot(ax, df: pd.DataFrame):
-    """Рисует график ускорения на переданном холсте (ax)."""
+def plot_comparison_collage(df: pd.DataFrame, output_dir: str):
+    """Коллаж из 4 графиков для сравнительного анализа."""
+    fig = plt.figure(figsize=(16, 12))
+    gs = fig.add_gridspec(2, 2, hspace=0.3, wspace=0.3)
     
-    ax.plot(
-        df['num_processes'],
-        df['speedup'],
-        '-o',
-        markersize=7,
-        label='Реальное ускорение',
-        color='indigo'
-    )
+    # График 1: Bandwidth comparison
+    ax1 = fig.add_subplot(gs[0, 0])
+    for location in ['same_node', 'diff_node']:
+        data = df[df['location'] == location]
+        ax1.plot(data['message_size'], data['bandwidth_mbps'], '-o', 
+                label=location.replace('_', ' ').title(), linewidth=2, markersize=6)
+    ax1.set_xscale('log')
+    ax1.set_yscale('log')
+    ax1.set_xlabel('Message Size (bytes)')
+    ax1.set_ylabel('Bandwidth (MB/s)')
+    ax1.set_title('Bandwidth Comparison')
+    ax1.legend()
+    ax1.grid(True, which='both', linestyle='--', alpha=0.5)
     
-    # Горизонтальная линия на y=1 (нет ускорения/замедления)
-    ax.axhline(y=1, color='grey', linestyle=':', label='Точка безубыточности')
+    # График 2: Latency comparison
+    ax2 = fig.add_subplot(gs[0, 1])
+    for location in ['same_node', 'diff_node']:
+        data = df[df['location'] == location]
+        ax2.plot(data['message_size'], data['latency_median'], '-o',
+                label=location.replace('_', ' ').title(), linewidth=2, markersize=6)
+    ax2.set_xscale('log')
+    ax2.set_yscale('log')
+    ax2.set_xlabel('Message Size (bytes)')
+    ax2.set_ylabel('Latency (μs)')
+    ax2.set_title('Latency Comparison')
+    ax2.legend()
+    ax2.grid(True, which='both', linestyle='--', alpha=0.5)
     
-    ax.set_title('Зависимость ускорения от числа процессов', fontsize=12)
-    ax.set_xlabel('Количество процессов')
-    ax.set_ylabel('Ускорение (Speedup = T1 / Tp)')
+    # График 3: Bandwidth ratio (same_node / diff_node)
+    ax3 = fig.add_subplot(gs[1, 0])
+    same_data = df[df['location'] == 'same_node'].sort_values('message_size')
+    diff_data = df[df['location'] == 'diff_node'].sort_values('message_size')
+    ratio = np.array(same_data['bandwidth_mbps'].values) / np.array(diff_data['bandwidth_mbps'].values)
+    ax3.plot(same_data['message_size'], ratio, '-o', color='purple', linewidth=2, markersize=7)
+    ax3.axhline(y=1, color='red', linestyle='--', label='Equal Performance')
+    ax3.set_xscale('log')
+    ax3.set_xlabel('Message Size (bytes)')
+    ax3.set_ylabel('Bandwidth Ratio (Same/Diff)')
+    ax3.set_title('Performance Advantage: Same Node vs Different Nodes')
+    ax3.legend()
+    ax3.grid(True, which='both', linestyle='--', alpha=0.5)
     
-    unique_processes = sorted(df['num_processes'].unique())
-    ax.set_xticks(unique_processes)
-    ax.grid(True, which='both', linestyle='--', linewidth=0.5)
-    ax.legend()
+    # График 4: Latency overhead (diff_node - same_node)
+    ax4 = fig.add_subplot(gs[1, 1])
+    latency_overhead = np.array(diff_data['latency_median'].values) - np.array(same_data['latency_median'].values)
+    ax4.plot(same_data['message_size'], latency_overhead, '-o', color='orange', linewidth=2, markersize=7)
+    ax4.set_xscale('log')
+    ax4.set_xlabel('Message Size (bytes)')
+    ax4.set_ylabel('Latency Overhead (μs)')
+    ax4.set_title('Additional Latency: Different Nodes vs Same Node')
+    ax4.grid(True, which='both', linestyle='--', alpha=0.5)
+    
+    fig.suptitle('MPI Ping-Pong Performance Analysis\nSame Node vs Different Nodes', 
+                 fontsize=16, fontweight='bold', y=0.995)
+    
+    output_path = Path(output_dir) / 'comparison_collage.png'
+    plt.savefig(output_path, dpi=300, bbox_inches='tight')
+    print(f"График сохранен: {output_path}")
+    plt.close(fig)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="Скрипт для построения коллажей графиков производительности из CSV файла."
+        description="Скрипт для построения графиков производительности MPI ping-pong из CSV файла."
     )
     parser.add_argument(
         "csv_path",
@@ -138,8 +274,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "-o", "--output-dir",
         type=str,
-        default=".",
-        help="Директория для сохранения графиков (по умолчанию: текущая директория)."
+        default="graphs",
+        help="Директория для сохранения графиков (по умолчанию: graphs/)."
     )
     args = parser.parse_args()
     
