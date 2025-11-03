@@ -91,15 +91,15 @@ if [ ! -f data/vector_1e8_x5.txt ]; then
 fi
 
 # 5*10^8 элементов
-if [ ! -f data/vector_1e8_x5.txt ]; then
-    echo "  Generating vector_1e8_x5.txt (2 vectors x 500,000,000 elements)..."
-    ./data/generate_data.sh 500000000 data/vector_1e8_x5.txt
-fi
+# if [ ! -f data/vector_1e8_x5.txt ]; then
+#     echo "  Generating vector_1e8_x5.txt (2 vectors x 500,000,000 elements)..."
+#     ./data/generate_data.sh 500000000 data/vector_1e8_x5.txt
+# fi
 
-if [ ! -f data/vector_1e9.txt ]; then
-    echo "  Generating vector_1e9.txt (2 vectors x 1000,000,000 elements)..."
-    ./data/generate_data.sh 1000000000 data/vector_1e9.txt
-fi
+# if [ ! -f data/vector_1e9.txt ]; then
+#     echo "  Generating vector_1e9.txt (2 vectors x 1000,000,000 elements)..."
+#     ./data/generate_data.sh 1000000000 data/vector_1e9.txt
+# fi
 
 echo "Test data generation completed."
 echo ""
@@ -130,7 +130,7 @@ mkdir -p docs
 ./run_tests_mpi.sh \
     --binary-path ./bin/task2_vector_multiply \
     --data-dir ./data \
-    --num-retries 5 \
+    --num-retries 3 \
     > docs/results.csv
 
 if [ $? -ne 0 ]; then
