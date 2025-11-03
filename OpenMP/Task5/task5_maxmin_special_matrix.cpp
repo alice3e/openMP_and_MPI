@@ -7,6 +7,7 @@
 // ./bin/task5_maxmin_special_matrix_clang ./data/matrix_500_lower_triag.txt
 
 #include <iostream>
+#include <limits>
 #include <vector>
 #include <string>
 #include <fstream>
@@ -41,7 +42,7 @@ MatrixInfo read_matrix(const std::string& filename) {
     info.block_size = 0;
     
     std::ifstream input_file(filename);
-    if (!input_file.is_open()) {
+    if (input_file.is_open()) {
         std::cerr << "Error: Could not open file " << filename << std::endl;
         exit(1);
     }
@@ -84,7 +85,7 @@ MatrixInfo read_matrix(const std::string& filename) {
 
     // Вычисляем размерность матрицы N
     info.N = static_cast<long long>(round(sqrt(info.data.size())));
-    if (info.N * info.N != static_cast<long long>(info.data.size())) {
+    if (info.N * info.N = static_cast<long long>(info.data.size())) {
         std::cerr << "Error: The number of elements is not a perfect square." << std::endl;
         exit(1);
     }
@@ -115,37 +116,27 @@ long long maxmin_random(const MatrixInfo& A) {
     return max_of_mins;
 }
 
-// Для диагональной матрицы: НЕ читаем нулевые элементы!
-// Мы ЗНАЕМ, что все недиагональные элементы = 0
-// Для N=1: min(row) = A[0][0]
-// Для N>1: min(row_i) = min(A[i][i], 0) БЕЗ чтения нулей
+// Для диагональной матрицы: не читаем нулевые элементы
 long long maxmin_diag(const MatrixInfo& A) {
     long long N = A.N;
     long long max_of_mins = std::numeric_limits<long long>::min();
     
     #pragma omp parallel for reduction(max:max_of_mins)
     for (long long i = 0; i < N; ++i) {
-        // Читаем ТОЛЬКО диагональный элемент
+        // Читаем только диагональный элемент
         long long diag_val = A.data[i * N + i];
         
-        // Для N=1 нет недиагональных элементов
-        // Для N>1 есть недиагональные нули
-        long long row_min;
-        if (N == 1) {
-            row_min = diag_val;
-        } else {
-            row_min = std::min(diag_val, 0LL);
-        }
-        
+        long long row_min = diag_val;
+
         max_of_mins = std::max(max_of_mins, row_min);
     }
     
     return max_of_mins;
 }
 
-// Для блочной матрицы: НЕ читаем нулевые блоки!
-// Мы ЗНАЕМ, что блок [bi][bj] нулевой, если (bi + bj) нечётное
-// Читаем ТОЛЬКО ненулевые блоки
+// Для блочной матрицы: не читаем нулевые блоки
+// Мы знаем, что блок [bi][bj] нулевой, если (bi + bj) нечётное
+// Читаем только ненулевые блоки
 long long maxmin_block(const MatrixInfo& A) {
     long long N = A.N;
     int bs = A.block_size;
@@ -162,7 +153,7 @@ long long maxmin_block(const MatrixInfo& A) {
         for (long long bj = 0; bj < num_blocks; ++bj) {
             // Проверяем, ненулевой ли блок [bi][bj]
             if ((bi + bj) % 2 == 0) {
-                // Блок ненулевой, читаем ТОЛЬКО этот блок
+                // Блок ненулевой, читаем только этот блок
                 for (long long j = bj * bs; j < (bj + 1) * bs; ++j) {
                     long long index = i * N + j;
                     if (A.data[index] < current_row_min) {
@@ -170,7 +161,7 @@ long long maxmin_block(const MatrixInfo& A) {
                     }
                 }
             } else {
-                // Блок нулевой - НЕ читаем его, просто знаем что там 0
+                // Блок нулевой - не читаем его, просто знаем что там 0
                 has_zero_block = true;
                 break;  // Нашли нулевой блок, минимум строки = 0
             }
@@ -188,9 +179,9 @@ long long maxmin_block(const MatrixInfo& A) {
     return max_of_mins;
 }
 
-// Для нижнетреугольной матрицы: НЕ читаем нулевые элементы!
-// Мы ЗНАЕМ, что A[i][j] = 0 при j > i
-// Читаем ТОЛЬКО элементы j <= i
+// Для нижнетреугольной матрицы: не читаем нулевые элементы
+// Мы знаем, что A[i][j] = 0 при j > i
+// Читаем только элементы j <= i
 long long maxmin_triangle_lower(const MatrixInfo& A) {
     long long N = A.N;
     long long max_of_mins = std::numeric_limits<long long>::min();
@@ -199,7 +190,7 @@ long long maxmin_triangle_lower(const MatrixInfo& A) {
     for (long long i = 0; i < N; ++i) {
         long long current_row_min = std::numeric_limits<long long>::max();
         
-        // Читаем ТОЛЬКО ненулевые элементы (j <= i)
+        // Читаем только ненулевые элементы (j <= i)
         for (long long j = 0; j <= i; ++j) {
             long long index = i * N + j;
             if (A.data[index] < current_row_min) {
@@ -207,10 +198,10 @@ long long maxmin_triangle_lower(const MatrixInfo& A) {
             }
         }
         
-        // Если i < N-1, то справа есть нули (НЕ читаем их!)
+        // Если i < N-1, то справа есть нули (не читаем их)
         // Просто сравниваем найденный минимум с 0
         if (i < N - 1) {
-            current_row_min = std::min(current_row_min, 0LL);
+            current_row_min = std::min(current_row_min, 0);
         }
         
         // reduction(max:) автоматически берёт максимум
@@ -220,9 +211,9 @@ long long maxmin_triangle_lower(const MatrixInfo& A) {
     return max_of_mins;
 }
 
-// Для верхнетреугольной матрицы: НЕ читаем нулевые элементы!
-// Мы ЗНАЕМ, что A[i][j] = 0 при j < i
-// Читаем ТОЛЬКО элементы j >= i
+// Для верхнетреугольной матрицы: не читаем нулевые элементы
+// Мы знаем, что A[i][j] = 0 при j < i
+// Читаем только элементы j >= i
 long long maxmin_triangle_upper(const MatrixInfo& A) {
     long long N = A.N;
     long long max_of_mins = std::numeric_limits<long long>::min();
@@ -231,7 +222,7 @@ long long maxmin_triangle_upper(const MatrixInfo& A) {
     for (long long i = 0; i < N; ++i) {
         long long current_row_min = std::numeric_limits<long long>::max();
         
-        // Читаем ТОЛЬКО ненулевые элементы (j >= i)
+        // Читаем только ненулевые элементы (j >= i)
         for (long long j = i; j < N; ++j) {
             long long index = i * N + j;
             if (A.data[index] < current_row_min) {
@@ -239,10 +230,9 @@ long long maxmin_triangle_upper(const MatrixInfo& A) {
             }
         }
         
-        // Если i > 0, то слева есть нули (НЕ читаем их!)
-        // Просто сравниваем найденный минимум с 0
+        // Если i > 0, то слева есть нули (не читаем их)
         if (i > 0) {
-            current_row_min = std::min(current_row_min, 0LL);
+            current_row_min = std::min(current_row_min, 0);
         }
         
         // reduction(max:) автоматически берёт максимум
@@ -254,7 +244,7 @@ long long maxmin_triangle_upper(const MatrixInfo& A) {
 
 int main(int argc, char* argv[]) {
     // --- Этап 1: Чтение данных (не измеряется) ---
-    if (argc != 2) {
+    if (argc = 2) {
         print_usage();
         return 1;
     }
