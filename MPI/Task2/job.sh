@@ -79,16 +79,27 @@ if [ ! -f data/vectors_1e7.txt ]; then
 fi
 
 # 10^8 элементов (~4.4 GB для двух векторов)
-if [ ! -f data/vectors_1e8.txt ]; then
-    echo "  Generating vectors_1e8.txt (2 vectors x 100,000,000 elements)..."
-    ./data/generate_data.sh 100000000 data/vectors_1e8.txt
+# if [ ! -f data/vectors_1e8.txt ]; then
+#     echo "  Generating vectors_1e8.txt (2 vectors x 100,000,000 elements)..."
+#     ./data/generate_data.sh 100000000 data/vectors_1e8.txt
+# fi
+
+# 5*10^8 элементов (~9 GB для двух векторов)
+if [ ! -f data/vector_1e8_x5.txt ]; then
+    echo "  Generating vector_1e8_x5.txt (2 vectors x 500,000,000 elements)..."
+    ./data/generate_data.sh 500000000 data/vector_1e8_x5.txt
 fi
 
-# # 5*10^8 элементов (~9 GB для двух векторов)
-# if [ ! -f data/vectors_1e8_x2.txt ]; then
-#     echo "  Generating vectors_1e8_x2.txt (2 vectors x 200,000,000 elements)..."
-#     ./data/generate_data.sh 200000000 data/vectors_1e8_x2.txt
-# fi
+# 5*10^8 элементов
+if [ ! -f data/vector_1e8_x5.txt ]; then
+    echo "  Generating vector_1e8_x5.txt (2 vectors x 500,000,000 elements)..."
+    ./data/generate_data.sh 500000000 data/vector_1e8_x5.txt
+fi
+
+if [ ! -f data/vector_1e9.txt ]; then
+    echo "  Generating vector_1e9.txt (2 vectors x 1000,000,000 elements)..."
+    ./data/generate_data.sh 1000000000 data/vector_1e9.txt
+fi
 
 echo "Test data generation completed."
 echo ""

@@ -79,16 +79,20 @@ if [ ! -f data/vector_1e7.txt ]; then
 fi
 
 # 10^8 элементов (~2000 MB)
-if [ ! -f data/vector_1e8.txt ]; then
-    echo "  Generating vector_1e8.txt (100,000,000 elements)..."
-    data/generate_data.sh 100000000 data/vector_1e8.txt
+# if [ ! -f data/vector_1e8.txt ]; then
+#     echo "  Generating vector_1e8.txt (100,000,000 elements)..."
+#     data/generate_data.sh 100000000 data/vector_1e8.txt
+# fi
+
+if [ ! -f data/vector_1e8_x5.txt ]; then
+    echo "  Generating vector_1e8_x5.txt (500,000,000 elements)..."
+    data/generate_data.sh 500000000 data/vector_1e8_x5.txt
 fi
 
-
-# if [ ! -f data/vector_1e8_x2.txt ]; then
-#     echo "  Generating vector_1e8_x2.txt (200,000,000 elements)..."
-#     data/generate_data.sh 200000000 data/vector_1e8_x2.txt
-# fi
+if [ ! -f data/vector_1e9.txt ]; then
+    echo "  Generating vector_1e9.txt (1,000,000,000 elements)..."
+    data/generate_data.sh 1000000000 data/vector_1e9.txt
+fi
 
 echo "Test data generation completed."
 echo ""
