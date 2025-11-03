@@ -34,6 +34,10 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
+    // Пропускаем первую строку (бесполезный текст)
+    std::string first_line;
+    std::getline(input_file, first_line);
+
     std::vector<int> matrix_flat;
     int value;
     while (input_file >> value) {
