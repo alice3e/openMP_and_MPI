@@ -34,7 +34,7 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    // Пропускаем первую строку (бесполезный текст)
+    // Пропускаем первую строку
     std::string first_line;
     std::getline(input_file, first_line);
 
