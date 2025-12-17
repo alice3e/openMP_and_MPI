@@ -7,8 +7,7 @@ from pathlib import Path
 
 def create_and_save_plots(csv_path: str, output_dir: str):
     """
-    Основная функция, которая читает CSV, подготавливает данные и
-    запускает построение графиков для каждой уникальной задачи.
+    Основная функция для создания графиков сравнения режимов передачи данных
     """
     # --- 1. Чтение и подготовка данных ---
     try:
@@ -17,13 +16,17 @@ def create_and_save_plots(csv_path: str, output_dir: str):
         print(f"Ошибка: Файл не найден по пути '{csv_path}'", file=sys.stderr)
         sys.exit(1)
 
-    required_columns = ['file_name', 'num_processes', 'time_sec', 'binary_name']
+    required_columns = ['mode', 'matrix_size', 'num_processes', 'time_sec']
     if not all(col in df.columns for col in required_columns):
         print(f"Ошибка: CSV файл должен содержать колонки: {required_columns}", file=sys.stderr)
         sys.exit(1)
 
+    # Фильтруем ошибочные записи
+    df = df[df['time_sec'] != 'ERROR']
+    df['time_sec'] = pd.to_numeric(df['time_sec'])
+
     # --- 2. Агрегация данных ---
-    agg_df = df.groupby(['binary_name', 'file_name', 'num_processes'])['time_sec'].agg(
+    agg_df = df.groupby(['mode', 'matrix_size', 'num_processes'])['time_sec'].agg(
         median_time='median',
         min_time='min',
         max_time='max'
@@ -32,103 +35,198 @@ def create_and_save_plots(csv_path: str, output_dir: str):
     agg_df['err_min'] = agg_df['median_time'] - agg_df['min_time']
     agg_df['err_max'] = agg_df['max_time'] - agg_df['median_time']
 
-    # --- 3. Вычисление ускорения (Speedup) ---
-    t1_times = agg_df[agg_df['num_processes'] == 1][['binary_name', 'file_name', 'median_time']]
-    t1_times = t1_times.rename(columns={'median_time': 't1_median_time'})
+    # --- 3. Вычисление ускорения ---
+    # Для каждой комбинации (mode, matrix_size) берем время на 1 процессе
+    t1_times = agg_df[agg_df['num_processes'] == 1][
+        ['mode', 'matrix_size', 'median_time']
+    ].rename(columns={'median_time': 't1_median_time'})
     
-    agg_df = pd.merge(agg_df, t1_times, on=['binary_name', 'file_name'], how='left')
+    agg_df = pd.merge(agg_df, t1_times, on=['mode', 'matrix_size'], how='left')
     
-    # Защита от деления на ноль, если T1 вдруг оказался равен 0
     agg_df['speedup'] = agg_df.apply(
         lambda row: row['t1_median_time'] / row['median_time'] if row['median_time'] > 0 else 0,
         axis=1
     )
+    
+    # Вычисляем эффективность
+    agg_df['efficiency'] = agg_df['speedup'] / agg_df['num_processes']
 
-    # --- 4. Построение коллажа графиков для каждой задачи ---
+    # --- 4. Создание графиков ---
+    create_mode_comparison_plots(agg_df, output_dir)
+    create_matrix_size_plots(agg_df, output_dir)
+    create_efficiency_plots(agg_df, output_dir)
+
+
+def create_mode_comparison_plots(df: pd.DataFrame, output_dir: str):
+    """Сравнение режимов передачи данных для каждого размера матрицы"""
     
-    # Уникальные комбинации (бинарник, файл)
-    tasks = agg_df[['binary_name', 'file_name']].drop_duplicates().to_records(index=False)
-    
-    for binary_name, file_name in tasks:
-        # Выбираем данные для конкретной задачи
-        task_df = agg_df[(agg_df['binary_name'] == binary_name) & (agg_df['file_name'] == file_name)]
+    for matrix_size in sorted(df['matrix_size'].unique()):
+        subset = df[df['matrix_size'] == matrix_size]
         
-        # Создаем коллаж из двух графиков (2 строки, 1 колонка)
-        fig, axes = plt.subplots(2, 1, figsize=(10, 12))
+        if subset.empty:
+            continue
+        
+        fig, axes = plt.subplots(2, 1, figsize=(12, 10))
         sns.set_theme(style="whitegrid")
         
-        # Общий заголовок для всего файла
-        fig.suptitle(f'Анализ производительности для задачи\n{binary_name} | {file_name}', fontsize=16)
+        fig.suptitle(
+            f'Сравнение режимов передачи данных\n'
+            f'Размер матрицы: {matrix_size}x{matrix_size}',
+            fontsize=14
+        )
+        
+        # График времени
+        ax = axes[0]
+        for mode in subset['mode'].unique():
+            mode_data = subset[subset['mode'] == mode]
+            ax.errorbar(
+                mode_data['num_processes'],
+                mode_data['median_time'],
+                yerr=[mode_data['err_min'], mode_data['err_max']],
+                fmt='-o',
+                markersize=6,
+                capsize=4,
+                label=mode.capitalize()
+            )
+        
+        ax.set_title('Время выполнения', fontsize=11)
+        ax.set_xlabel('Количество процессов')
+        ax.set_ylabel('Медианное время (секунды)')
+        ax.legend()
+        ax.grid(True, alpha=0.3)
+        
+        # График ускорения
+        ax = axes[1]
+        for mode in subset['mode'].unique():
+            mode_data = subset[subset['mode'] == mode]
+            ax.plot(
+                mode_data['num_processes'],
+                mode_data['speedup'],
+                '-o',
+                markersize=6,
+                label=mode.capitalize()
+            )
+        
+        ax.set_title('Ускорение', fontsize=11)
+        ax.set_xlabel('Количество процессов')
+        ax.set_ylabel('Ускорение (Speedup)')
+        ax.legend()
+        ax.grid(True, alpha=0.3)
+        
+        plt.tight_layout()
+        
+        filename = f"mode_comparison_matrix{matrix_size}.png"
+        plt.savefig(Path(output_dir) / filename, dpi=300)
+        print(f"График сохранен: {filename}")
+        plt.close()
 
-        # Построение каждого графика на своем "холсте" (axes)
-        plot_runtime_subplot(axes[0], task_df)
-        plot_speedup_subplot(axes[1], task_df)
 
-        # Улучшение расположения элементов
-        plt.tight_layout(rect=[0, 0.03, 1, 0.96]) # Оставляем место для suptitle
+def create_matrix_size_plots(df: pd.DataFrame, output_dir: str):
+    """Анализ влияния размера матрицы для каждого режима"""
+    
+    for mode in df['mode'].unique():
+        subset = df[df['mode'] == mode]
+        
+        if subset.empty:
+            continue
+        
+        fig, axes = plt.subplots(2, 1, figsize=(12, 10))
+        sns.set_theme(style="whitegrid")
+        
+        fig.suptitle(
+            f'Влияние размера матрицы\n'
+            f'Режим: {mode.capitalize()}',
+            fontsize=14
+        )
+        
+        # График времени для разных размеров
+        ax = axes[0]
+        for matrix_size in sorted(subset['matrix_size'].unique()):
+            size_data = subset[subset['matrix_size'] == matrix_size]
+            ax.plot(
+                size_data['num_processes'],
+                size_data['median_time'],
+                '-o',
+                markersize=6,
+                label=f'{matrix_size}x{matrix_size}'
+            )
+        
+        ax.set_title('Время выполнения при разных размерах матриц', fontsize=11)
+        ax.set_xlabel('Количество процессов')
+        ax.set_ylabel('Медианное время (секунды)')
+        ax.legend(title='Размер матрицы')
+        ax.grid(True, alpha=0.3)
+        
+        # График эффективности
+        ax = axes[1]
+        for matrix_size in sorted(subset['matrix_size'].unique()):
+            size_data = subset[subset['matrix_size'] == matrix_size]
+            ax.plot(
+                size_data['num_processes'],
+                size_data['efficiency'] * 100,
+                '-o',
+                markersize=6,
+                label=f'{matrix_size}x{matrix_size}'
+            )
+        
+        ax.set_title('Эффективность параллелизации', fontsize=11)
+        ax.set_xlabel('Количество процессов')
+        ax.set_ylabel('Эффективность (%)')
+        ax.legend(title='Размер матрицы')
+        ax.grid(True, alpha=0.3)
+        
+        plt.tight_layout()
+        
+        filename = f"matrix_size_{mode}.png"
+        plt.savefig(Path(output_dir) / filename, dpi=300)
+        print(f"График сохранен: {filename}")
+        plt.close()
 
-        # Сохранение файла
-        output_filename = f"{binary_name}_{file_name.replace('.txt', '')}.png"
-        output_path = Path(output_dir) / output_filename
-        plt.savefig(output_path, dpi=300)
-        print(f"График сохранен в: {output_path}")
-        plt.close(fig) # Закрываем фигуру, чтобы освободить память
 
-
-def plot_runtime_subplot(ax, df: pd.DataFrame):
-    """Рисует график времени выполнения на переданном холсте (ax)."""
+def create_efficiency_plots(df: pd.DataFrame, output_dir: str):
+    """Сравнительный анализ эффективности режимов"""
     
-    ax.errorbar(
-        x=df['num_processes'],
-        y=df['median_time'],
-        yerr=[df['err_min'], df['err_max']],
-        fmt='-o',
-        markersize=7,
-        capsize=5,
-        color='darkcyan'
-    )
-    
-    ax.set_title('Зависимость времени выполнения от числа процессов', fontsize=12)
-    ax.set_xlabel('Количество процессов')
-    ax.set_ylabel('Медианное время (секунды)')
-    
-    unique_processes = sorted(df['num_processes'].unique())
-    ax.set_xticks(unique_processes)
-    ax.grid(True, which='both', linestyle='--', linewidth=0.5)
-    
-    # Логарифмическая шкала может быть полезна, если значения сильно разнятся
-    if df['median_time'].max() / df['median_time'].min() > 50:
-        ax.set_yscale('log')
-
-
-def plot_speedup_subplot(ax, df: pd.DataFrame):
-    """Рисует график ускорения на переданном холсте (ax)."""
-    
-    ax.plot(
-        df['num_processes'],
-        df['speedup'],
-        '-o',
-        markersize=7,
-        label='Реальное ускорение',
-        color='indigo'
-    )
-    
-    # Горизонтальная линия на y=1 (нет ускорения/замедления)
-    ax.axhline(y=1, color='grey', linestyle=':', label='Точка безубыточности')
-    
-    ax.set_title('Зависимость ускорения от числа процессов', fontsize=12)
-    ax.set_xlabel('Количество процессов')
-    ax.set_ylabel('Ускорение (Speedup = T1 / Tp)')
-    
-    unique_processes = sorted(df['num_processes'].unique())
-    ax.set_xticks(unique_processes)
-    ax.grid(True, which='both', linestyle='--', linewidth=0.5)
-    ax.legend()
+    for matrix_size in sorted(df['matrix_size'].unique()):
+        subset = df[df['matrix_size'] == matrix_size]
+        
+        if subset.empty:
+            continue
+        
+        fig, ax = plt.subplots(figsize=(12, 6))
+        sns.set_theme(style="whitegrid")
+        
+        for mode in subset['mode'].unique():
+            mode_data = subset[subset['mode'] == mode]
+            ax.plot(
+                mode_data['num_processes'],
+                mode_data['efficiency'] * 100,
+                '-o',
+                markersize=7,
+                linewidth=2,
+                label=mode.capitalize()
+            )
+        
+        ax.set_title(
+            f'Сравнение эффективности режимов передачи данных\n'
+            f'Размер матрицы: {matrix_size}x{matrix_size}',
+            fontsize=14
+        )
+        ax.set_xlabel('Количество процессов', fontsize=12)
+        ax.set_ylabel('Эффективность (%)', fontsize=12)
+        ax.legend(fontsize=11)
+        ax.grid(True, alpha=0.3)
+        
+        plt.tight_layout()
+        
+        filename = f"efficiency_comparison_matrix{matrix_size}.png"
+        plt.savefig(Path(output_dir) / filename, dpi=300)
+        print(f"График сохранен: {filename}")
+        plt.close()
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="Скрипт для построения коллажей графиков производительности из CSV файла."
+        description="Скрипт для построения графиков сравнения режимов передачи данных MPI."
     )
     parser.add_argument(
         "csv_path",
