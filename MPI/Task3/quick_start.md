@@ -35,7 +35,7 @@ cat docs/results.csv
 cd MPI/Task1
 
 # Копируем результаты с кластера
-scp -i ~/.ssh/pmpu-claster-key alice3e@ant.apmath.spbu.ru:~/Task1/docs/results.csv ./docs/
+scp -P 12345 -i ~/.ssh/pmpu-claster-key alice3e@ant.apmath.spbu.ru:~/Task1/docs/results.csv ./docs/
 
 # Создаем графики
 cd docs
