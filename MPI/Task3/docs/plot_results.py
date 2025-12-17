@@ -235,7 +235,6 @@ def plot_comparison_collage(df: pd.DataFrame, output_dir: str):
     diff_data = df[df['location'] == 'diff_node'].sort_values('message_size')
     ratio = np.array(same_data['bandwidth_mbps'].values) / np.array(diff_data['bandwidth_mbps'].values)
     ax3.plot(same_data['message_size'], ratio, '-o', color='purple', linewidth=2, markersize=7)
-    ax3.axhline(y=1, color='red', linestyle='--', label='Equal Performance')
     ax3.set_xscale('log')
     ax3.set_xlabel('Message Size (bytes)')
     ax3.set_ylabel('Bandwidth Ratio (Same/Diff)')

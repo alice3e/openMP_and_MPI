@@ -128,17 +128,6 @@ def plot_speedup_subplot(ax, df: pd.DataFrame):
         color='indigo'
     )
     
-    # Идеальное линейное ускорение
-    processes = df['num_processes'].values
-    ax.plot(
-        processes,
-        processes,
-        '--',
-        color='red',
-        alpha=0.5,
-        label='Идеальное ускорение'
-    )
-    
     # Горизонтальная линия на y=1 (нет ускорения/замедления)
     ax.axhline(y=1, color='grey', linestyle=':', label='Точка безубыточности')
     
@@ -205,10 +194,6 @@ def create_comparison_plots(df: pd.DataFrame, output_dir: str):
                 markersize=7,
                 label=algorithm
             )
-        
-        # Идеальное ускорение
-        processes = sorted(size_df['num_processes'].unique())
-        ax.plot(processes, processes, '--', color='red', alpha=0.5, label='Идеальное')
         
         ax.set_title('Ускорение', fontsize=12)
         ax.set_xlabel('Количество процессов')

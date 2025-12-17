@@ -129,10 +129,6 @@ def create_pattern_comparison_plots(df: pd.DataFrame, output_dir: str):
                     label=pattern
                 )
             
-            # Идеальное ускорение
-            processes = sorted(subset['num_processes'].unique())
-            ax.plot(processes, processes, '--', color='red', alpha=0.5, label='Идеальное')
-            
             ax.set_title('Ускорение', fontsize=11)
             ax.set_xlabel('Количество процессов')
             ax.set_ylabel('Ускорение (Speedup)')
