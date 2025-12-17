@@ -5,10 +5,11 @@
 #
 # Этот скрипт:
 # 1. Загружает необходимые модули (OpenMPI, GCC)
-# 2. Генерирует тестовые конфигурации для same_node и diff_node
-# 3. Компилирует MPI программу
-# 4. Запускает все тесты через run_tests_mpi.sh
-# 5. Сохраняет результаты в docs/results.csv
+# 2. Компилирует MPI программу
+# 3. Запускает все тесты через run_tests_mpi.sh
+# 4. Сохраняет результаты в docs/results.csv
+#
+# Task 3: Параметры передаются через командную строку (не через файлы)
 #
 # Использование:
 #   sbatch job.sh                    # Запуск в разделе по умолчанию
@@ -53,79 +54,7 @@ echo "Loaded modules:"
 module list
 echo ""
 
-# --- 2. Генерация тестовых конфигураций ---
-echo ">>> Generating test configurations..."
-
-# Создаем директорию data, если её нет
-mkdir -p data
-
-# Функция для определения количества итераций в зависимости от размера сообщения
-get_iterations() {
-    local size=$1
-    if [ $size -le 64 ]; then
-        echo 20000
-    elif [ $size -le 1024 ]; then
-        echo 5000
-    elif [ $size -le 65536 ]; then
-        echo 2000
-    elif [ $size -le 524288 ]; then
-        echo 500
-    elif [ $size -le 2097152 ]; then
-        echo 200
-    else
-        echo 50
-    fi
-}
-
-# Определяем пары процессов для тестирования
-# Same node: процессы на одном узле (предполагаем 16 процессов на узел)
-PROC_SAME_1=0
-PROC_SAME_2=8
-
-# Diff nodes: процессы на разных узлах
-PROC_DIFF_1=0
-PROC_DIFF_2=16
-
-# Массив размеров сообщений для тестирования
-MESSAGE_SIZES=(
-    1          # 1 byte
-    10         # 10 bytes
-    100        # 100 bytes
-    1024       # 1 KB
-    10240      # 10 KB
-    102400     # 100 KB
-    1048576    # 1 MB
-    10485760   # 10 MB
-)
-
-# Генерируем конфигурации для каждого размера сообщения
-for size in "${MESSAGE_SIZES[@]}"; do
-    iters=$(get_iterations $size)
-    
-    # Форматируем размер для имени файла
-    if [ $size -lt 1024 ]; then
-        size_str="${size}b"
-    elif [ $size -lt 1048576 ]; then
-        size_kb=$((size / 1024))
-        size_str="${size_kb}kb"
-    else
-        size_mb=$((size / 1048576))
-        size_str="${size_mb}mb"
-    fi
-    
-    echo "  Generating configs for $size_str ($size bytes, $iters iterations)..."
-    
-    # Same node configuration
-    ./data/generate_data.sh $size $PROC_SAME_1 $PROC_SAME_2 $iters "data/config_${size_str}_same_node.txt"
-    
-    # Diff nodes configuration
-    ./data/generate_data.sh $size $PROC_DIFF_1 $PROC_DIFF_2 $iters "data/config_${size_str}_diff_nodes.txt"
-done
-
-echo "Test configuration generation completed."
-echo ""
-
-# --- 3. Компиляция программы ---
+# --- 2. Компиляция программы ---
 echo ">>> Compiling MPI program..."
 make clean
 make
@@ -138,19 +67,26 @@ fi
 echo "Compilation successful."
 echo ""
 
+# --- 3. Создание директорий ---
+echo ">>> Creating output directories..."
+mkdir -p docs
+mkdir -p bin
+
 # --- 4. Запуск тестов ---
 echo ">>> Running MPI tests..."
-echo "This may take a while depending on data sizes and number of processes..."
+echo "This will test message passing performance between processes..."
 echo ""
-
-# Создаем директорию для результатов
-mkdir -p docs
+echo "Testing configurations:"
+echo "  - Same node: processes 0 and 8"
+echo "  - Different nodes: processes 0 and 16"
+echo "  - Message sizes: 1B, 10B, 100B, 1KB, 10KB, 100KB, 1MB, 10MB"
+echo "  - Always running on 128 processes for isolation"
+echo ""
 
 # Запускаем тесты с 5 повторениями каждого
 # Результаты сохраняются в docs/results.csv
 ./run_tests_mpi.sh \
     --binary-path ./bin/task3_message_passing \
-    --data-dir ./data \
     --num-retries 5 \
     > docs/results.csv
 

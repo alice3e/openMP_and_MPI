@@ -4,18 +4,18 @@
  * Программа измеряет детальные характеристики передачи данных между двумя процессами.
  * Собирает расширенные метрики для анализа производительности.
  * 
- * Формат входного файла:
- * Строка 1: размер сообщения в байтах
- * Строка 2: пара номеров процессов (например: 0 16)
- * Строка 3: количество итераций
- * 
- * Пример файла:
- * 10000
- * 0 16
- * 1000
- * 
  * Использование:
- *   mpirun -np 128 ./bin/task3_message_passing <input_file>
+ *   mpirun -np 128 ./bin/task3_message_passing <message_size> <proc1> <proc2> <num_iterations>
+ * 
+ * Параметры:
+ *   message_size: размер сообщения в байтах
+ *   proc1: номер первого процесса
+ *   proc2: номер второго процесса
+ *   num_iterations: количество итераций ping-pong
+ * 
+ * Примеры:
+ *   mpirun -np 128 ./bin/task3_message_passing 1024 0 16 1000
+ *   mpirun -np 128 ./bin/task3_message_passing 1048576 0 8 500
  * 
  * Примечание: Программа всегда запускается на всех 128 ядрах для изоляции.
  * 
@@ -37,16 +37,13 @@
 
 #include <mpi.h>
 #include <iostream>
-#include <fstream>
 #include <vector>
 #include <string>
-#include <sstream>
 #include <iomanip>
 #include <cstdlib>
 #include <cstdint>
 #include <algorithm>
 #include <limits>
-#include <cmath>
 
 using namespace std;
 
@@ -69,68 +66,48 @@ int main(int argc, char** argv) {
     MPI_Comm_rank(MPI_COMM_WORLD, &worldRank);
 
     // Проверка аргументов
-    if (argc != 2) {
+    if (argc != 5) {
         if (worldRank == 0) {
-            cerr << "Usage: " << argv[0] << " <input_file>" << endl;
+            cerr << "Usage: " << argv[0] << " <message_size> <proc1> <proc2> <num_iterations>" << endl;
+            cerr << "  message_size: size of message in bytes" << endl;
+            cerr << "  proc1: first process rank" << endl;
+            cerr << "  proc2: second process rank" << endl;
+            cerr << "  num_iterations: number of ping-pong iterations" << endl;
+            cerr << "\nExample:" << endl;
+            cerr << "  mpirun -np 128 " << argv[0] << " 1024 0 16 1000" << endl;
         }
         MPI_Finalize();
         return 1;
     }
 
-    string filename = argv[1];
-    int64_t messageSizeBytes = 0;
-    int proc1 = -1;
-    int proc2 = -1;
-    int numIterations = 0;
+    int64_t messageSizeBytes = atoll(argv[1]);
+    int proc1 = atoi(argv[2]);
+    int proc2 = atoi(argv[3]);
+    int numIterations = atoi(argv[4]);
 
-    // Процесс 0 читает конфигурацию из файла
+    // Валидация параметров
     if (worldRank == 0) {
-        ifstream file(filename);
-        if (!file.is_open()) {
-            cerr << "Error: Cannot open file " << filename << endl;
-            messageSizeBytes = -1;
-        } else {
-            string line;
-            
-            // Читаем размер сообщения
-            if (getline(file, line)) {
-                messageSizeBytes = stoll(line);
-            }
-            
-            // Читаем пару процессов
-            if (getline(file, line)) {
-                istringstream iss(line);
-                iss >> proc1 >> proc2;
-            }
-            
-            // Читаем количество итераций
-            if (getline(file, line)) {
-                numIterations = atoi(line.c_str());
-            }
-            
-            file.close();
-            
-            // Валидация
-            if (messageSizeBytes < 0 || proc1 < 0 || proc2 < 0 || 
-                proc1 >= worldSize || proc2 >= worldSize || proc1 == proc2 || 
-                numIterations <= 0) {
-                cerr << "Error: Invalid configuration in file" << endl;
-                messageSizeBytes = -1;
-            }
+        if (messageSizeBytes < 0) {
+            cerr << "Error: message_size must be non-negative" << endl;
+            MPI_Abort(MPI_COMM_WORLD, 1);
+        }
+        if (proc1 < 0 || proc1 >= worldSize) {
+            cerr << "Error: proc1 must be in range [0, " << worldSize << ")" << endl;
+            MPI_Abort(MPI_COMM_WORLD, 1);
+        }
+        if (proc2 < 0 || proc2 >= worldSize) {
+            cerr << "Error: proc2 must be in range [0, " << worldSize << ")" << endl;
+            MPI_Abort(MPI_COMM_WORLD, 1);
+        }
+        if (proc1 == proc2) {
+            cerr << "Error: proc1 and proc2 must be different" << endl;
+            MPI_Abort(MPI_COMM_WORLD, 1);
+        }
+        if (numIterations <= 0) {
+            cerr << "Error: num_iterations must be positive" << endl;
+            MPI_Abort(MPI_COMM_WORLD, 1);
         }
     }
-
-    // Рассылаем конфигурацию всем процессам
-    MPI_Bcast(&messageSizeBytes, 1, MPI_INT64_T, 0, MPI_COMM_WORLD);
-    
-    if (messageSizeBytes < 0) {
-        MPI_Finalize();
-        return 1;
-    }
-    
-    MPI_Bcast(&proc1, 1, MPI_INT, 0, MPI_COMM_WORLD);
-    MPI_Bcast(&proc2, 1, MPI_INT, 0, MPI_COMM_WORLD);
-    MPI_Bcast(&numIterations, 1, MPI_INT, 0, MPI_COMM_WORLD);
 
     // Проверяем, участвует ли текущий процесс в ping-pong
     bool isParticipant = (worldRank == proc1 || worldRank == proc2);
