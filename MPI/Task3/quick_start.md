@@ -12,7 +12,7 @@ scp -i ~/.ssh/pmpu-claster-key -r Task1 alice3e@ant.apmath.spbu.ru:~/
 
 ```bash
 # Подключаемся к кластеру
-scp -i ~/.ssh/pmpu-claster-key alice3e@ant.apmath.spbu.ru
+ssh -i ~/.ssh/pmpu-claster-key alice3e@ant.apmath.spbu.ru
 
 # Переходим в директорию проекта
 cd ~/Task1

@@ -87,7 +87,7 @@ echo ""
 # Результаты сохраняются в docs/results.csv
 ./run_tests_mpi.sh \
     --binary-path ./bin/task3_message_passing \
-    --num-retries 5 \
+    --num-retries 2 \
     > docs/results.csv
 
 if [ $? -ne 0 ]; then

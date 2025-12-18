@@ -78,7 +78,7 @@ mkdir -p docs
 # Результаты сохраняются в docs/results.csv
 ./run_tests_mpi.sh \
     --binary-path ./bin/task6_comm_modes \
-    --num-retries 3 \
+    --num-retries 1 \
     > docs/results.csv
 
 if [ $? -ne 0 ]; then
