@@ -201,10 +201,6 @@ int main(int argc, char* argv[]) {
     int rows, cols;
     compute_grid_dims(size, rows, cols);
     
-    if (rank == 0) {
-        cerr << "Grid dimensions: " << rows << " x " << cols << " = " << size << " processes" << endl;
-    }
-    
     // Вычисляем позицию процесса в решетке
     int my_row = rank / cols;
     int my_col = rank % cols;

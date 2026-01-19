@@ -32,14 +32,24 @@ def load_and_process_data(csv_file):
     df = df[df['col_time'] != 'FAILED_EXECUTION']
     df = df[df['col_time'] != 'INVALID_OUTPUT']
     
-    # Преобразуем числовые колонки
-    df['world_time'] = pd.to_numeric(df['world_time'])
-    df['row_time'] = pd.to_numeric(df['row_time'])
-    df['col_time'] = pd.to_numeric(df['col_time'])
-    df['data_size'] = pd.to_numeric(df['data_size'])
-    df['num_processes'] = pd.to_numeric(df['num_processes'])
-    df['grid_rows'] = pd.to_numeric(df['grid_rows'])
-    df['grid_cols'] = pd.to_numeric(df['grid_cols'])
+    # Фильтруем строки с отладочными сообщениями (содержат "Grid" в world_time)
+    df = df[df['world_time'] != 'Grid']
+    
+    # Преобразуем числовые колонки с обработкой ошибок
+    try:
+        df['world_time'] = pd.to_numeric(df['world_time'], errors='coerce')
+        df['row_time'] = pd.to_numeric(df['row_time'], errors='coerce')
+        df['col_time'] = pd.to_numeric(df['col_time'], errors='coerce')
+        df['data_size'] = pd.to_numeric(df['data_size'], errors='coerce')
+        df['num_processes'] = pd.to_numeric(df['num_processes'], errors='coerce')
+        df['grid_rows'] = pd.to_numeric(df['grid_rows'], errors='coerce')
+        df['grid_cols'] = pd.to_numeric(df['grid_cols'], errors='coerce')
+    except Exception as e:
+        print(f"Error converting columns to numeric: {e}")
+        sys.exit(1)
+    
+    # Удаляем строки с NaN значениями (результат errors='coerce')
+    df = df.dropna()
     
     return df
 
