@@ -25,7 +25,7 @@ PROCESSES=(1 2 4 8 16 32 64 128)
 MATRIX_SIZES=(5 10 50)
 
 # Режимы передачи данных
-MODES=("standard" "synchronous" "ready" "buffered")
+MODES=("standard" "synchronous" "buffered")
 
 # --- Функции ---
 

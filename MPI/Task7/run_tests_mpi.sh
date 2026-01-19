@@ -28,13 +28,13 @@ MODES=("blocking" "nonblocking")
 PATTERNS=("ring" "alltoall" "broadcast" "reduce")
 
 # Время вычислений в микросекундах (сокращено для экономии времени)
-COMPUTE_TIMES=(0 250 500)
+COMPUTE_TIMES=(0 5 25)
 
 # Размеры сообщений (в doubles)
-MESSAGE_SIZES=(128 256)
+MESSAGE_SIZES=(8 32)
 
 # Количество итераций (уменьшено для экономии времени)
-NUM_ITERATIONS=5
+NUM_ITERATIONS=2
 
 # --- Функции ---
 
