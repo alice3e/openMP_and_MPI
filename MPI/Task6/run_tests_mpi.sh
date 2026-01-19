@@ -22,7 +22,7 @@
 PROCESSES=(1 2 4 8 16 32 64 128)
 
 # Размеры матриц для тестирования
-MATRIX_SIZES=(100 200 400)
+MATRIX_SIZES=(5 10 50)
 
 # Режимы передачи данных
 MODES=("standard" "synchronous" "ready" "buffered")

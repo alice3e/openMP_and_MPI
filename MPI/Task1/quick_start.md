@@ -5,7 +5,7 @@
 ```bash
 # На вашем компьютере
 cd MPI
-scp -i ~/.ssh/pmpu-claster-key -r Task1 alice3e@ant.apmath.spbu.ru:~/
+scp -i ~/.ssh/pmpu-claster-key -P 12345 -r Task1 alice3e@cmmshq.ru:~/
 ```
 
 ## Шаг 2: Запуск на кластере
