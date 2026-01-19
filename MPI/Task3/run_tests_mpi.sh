@@ -46,17 +46,17 @@ MESSAGE_SIZES=(
 get_iterations() {
     local size=$1
     if [ $size -le 64 ]; then
-        echo 10000
+        echo 5000
     elif [ $size -le 1024 ]; then
-        echo 2500
-    elif [ $size -le 65536 ]; then
         echo 1000
+    elif [ $size -le 65536 ]; then
+        echo 500
     elif [ $size -le 524288 ]; then
-        echo 250
-    elif [ $size -le 2097152 ]; then
         echo 100
+    elif [ $size -le 2097152 ]; then
+        echo 50
     else
-        echo 25
+        echo 10
     fi
 }
 
