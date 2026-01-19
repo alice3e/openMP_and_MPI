@@ -246,6 +246,13 @@ def main():
     df = load_and_process_data(args.csv_file)
     
     print(f"Loaded {len(df)} valid records")
+    
+    # Проверяем, есть ли данные
+    if df.empty:
+        print("Error: No valid data found in CSV file")
+        print("Please run tests first to generate data")
+        sys.exit(1)
+    
     print(f"Methods: {sorted(df['method'].unique())}")
     print(f"Struct counts: {sorted(df['num_structs'].unique())}")
     print(f"Process counts: {sorted(df['num_processes'].unique())}")
@@ -253,14 +260,19 @@ def main():
     print("\nCalculating statistics...")
     stats = calculate_statistics(df)
     
+    if stats.empty:
+        print("Error: No statistics could be calculated")
+        sys.exit(1)
+    
     print("\nGenerating plots...")
     
     # Строим графики для каждого размера данных
     for num_structs in sorted(stats['num_structs'].unique()):
         plot_comparison(stats, num_structs, output_dir)
     
-    # Строим сводный график масштабируемости
-    plot_scaling_comparison(stats, output_dir)
+    # Строим сводный график масштабируемости только если есть данные
+    if len(stats) > 0:
+        plot_scaling_comparison(stats, output_dir)
     
     print("\nDone! All plots saved to:", output_dir)
 

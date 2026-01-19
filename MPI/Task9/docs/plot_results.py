@@ -257,12 +257,23 @@ def main():
     df = load_and_process_data(args.csv_file)
     
     print(f"Loaded {len(df)} valid records")
+    
+    # Проверяем, есть ли данные
+    if df.empty:
+        print("Error: No valid data found in CSV file")
+        print("Please run tests first to generate data")
+        sys.exit(1)
+    
     print(f"Operations: {sorted(df['operation'].unique())}")
     print(f"Data sizes: {sorted(df['data_size'].unique())}")
     print(f"Process counts: {sorted(df['num_processes'].unique())}")
     
     print("\nCalculating statistics...")
     stats = calculate_statistics(df)
+    
+    if stats.empty:
+        print("Error: No statistics could be calculated")
+        sys.exit(1)
     
     print("\nGenerating plots...")
     
